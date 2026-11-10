@@ -332,7 +332,7 @@
                                 </span>
                             </div>
                             <div class="text-xs text-slate-500 font-semibold">
-                                <div>📍 {{ $cls->room_number ?? 'Salle non définie' }}</div>
+                                <div>👥 {{ $cls->capacity }} places max</div>
                             </div>
                             <div class="mt-3 pt-2 border-t border-slate-200 flex justify-end gap-2">
                                 <a href="{{ route('classes.show', $cls) }}" class="text-xs font-bold text-indigo-700 hover:underline">

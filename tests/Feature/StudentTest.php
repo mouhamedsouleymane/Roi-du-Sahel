@@ -12,6 +12,7 @@ use App\Models\Period;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Subject;
+use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -193,7 +194,16 @@ class StudentTest extends TestCase
             'enrollment_date' => '2026-09-15',
         ]);
 
+        $teacherUser = User::factory()->create();
+        $teacher = Teacher::create([
+            'user_id' => $teacherUser->id,
+            'matricule' => 'ENS-999',
+            'speciality' => 'Histoire-Géo',
+            'status' => 'ACTIF',
+        ]);
+
         $evaluation = Evaluation::create([
+            'teacher_id' => $teacher->id,
             'period_id' => $period->id,
             'class_id' => $class->id,
             'subject_id' => $subject->id,
@@ -215,7 +225,7 @@ class StudentTest extends TestCase
         $response = $this->actingAs($user)->get("/students/{$student->id}");
 
         $response->assertStatus(200);
-        $response->assertSee('Évaluations &amp; Notes de l&#039;Élève', false);
+        $response->assertSee("Évaluations & Notes de l'Élève", false);
         $response->assertSee('Histoire-Géographie');
         $response->assertSee('Devoir d&#039;Histoire N°1', false);
         $response->assertSee('16,50');

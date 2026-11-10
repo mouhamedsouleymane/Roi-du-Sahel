@@ -11,7 +11,6 @@ use App\Models\Student;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 class EnrollmentService
 {
@@ -44,8 +43,8 @@ class EnrollmentService
             // while the convert flow passes normalized keys. Both are handled via fallback chains.
             $guardianData = [
                 'first_name' => $guardianData['guardian_first_name'] ?? $guardianData['first_name'] ?? null,
-                'last_name' => $guardianData['guardian_last_name'] ?? $guardianData['last_name'] ?? null,
-                'relationship' => $guardianData['relationship'] ?? 'PERE',
+                'last_name' => $guardianData['guardian_last_name'] ?? $guardianData['last_name'] ?? ($studentData['last_name'] ?? 'Tuteur'),
+                'relationship' => $guardianData['relationship'] ?? 'TUTEUR_LEGAL',
                 'profession' => $guardianData['guardian_profession'] ?? $guardianData['profession'] ?? null,
                 'phone_primary' => $guardianData['phone_primary'],
                 'phone_secondary' => $guardianData['phone_secondary'] ?? null,
@@ -59,37 +58,8 @@ class EnrollmentService
                 $guardianData
             );
 
-            // Ensure Guardian has an active User account for Parent portal access
-            if (! $guardian->user_id) {
-                $digits = preg_replace('/\D/', '', $guardianData['phone_primary']);
-                $cleanPhone = strlen($digits) > 8 ? substr($digits, -8) : $digits;
-
-                $user = null;
-                if (! empty($guardianData['email'])) {
-                    $user = User::where('email', $guardianData['email'])->first();
-                }
-                if (! $user && ! empty($cleanPhone)) {
-                    $user = User::where('phone', $cleanPhone)->first();
-                }
-
-                if (! $user) {
-                    $userEmail = ! empty($guardianData['email']) ? $guardianData['email'] : "parent.{$cleanPhone}@roisdusahel.ne";
-                    if (User::where('email', $userEmail)->exists()) {
-                        $userEmail = "parent.{$cleanPhone}.".uniqid().'@roisdusahel.ne';
-                    }
-
-                    $user = User::create([
-                        'name' => trim(($guardianData['first_name'] ?? '').' '.($guardianData['last_name'] ?? '')),
-                        'email' => $userEmail,
-                        'phone' => ! empty($cleanPhone) ? $cleanPhone : null,
-                        'password' => Hash::make('password'),
-                        'email_verified_at' => now(),
-                    ]);
-                    $user->assignRole('Parent');
-                }
-
-                $guardian->update(['user_id' => $user->id]);
-            }
+            // Note : La création du compte d'accès utilisateur (User) pour le portail parent
+            // ne se fait plus automatiquement à l'inscription, mais uniquement à la demande du parent.
 
             // 3. Link Student & Guardian
             $student->guardians()->syncWithoutDetaching([
@@ -115,43 +85,50 @@ class EnrollmentService
             ]);
 
             // 5. Create & Pay Inscription Fee Invoice
+            // RÈGLE ÉTABLISSEMENT : Si c'est une RÉINSCRIPTION, il n'y a aucun frais d'inscription (0 FCFA).
             $paymentService = app(PaymentService::class);
+            $isReEnrollment = ($type === 'REINSCRIPTION');
+
             $inscriptFeeType = FeeType::firstOrCreate(
                 ['code' => 'INSCRIPT'],
                 ['name' => "Frais d'inscription", 'is_recurring' => false, 'is_active' => true]
             );
 
-            $inscriptAmount = $paymentService->resolveFeeAmount($inscriptFeeType, $enrollment) ?? 0;
-
-            $inscriptInvoice = Invoice::create([
-                'invoice_number' => $paymentService->generateInvoiceNumber(),
-                'student_id' => $student->id,
-                'enrollment_id' => $enrollment->id,
-                'academic_year_id' => $activeYear->id,
-                'fee_type_id' => $inscriptFeeType->id,
-                'amount_due' => $inscriptAmount,
-                'amount_paid' => 0,
-                'status' => 'IMPAYEE',
-                'due_date' => now()->toDateString(),
-                'notes' => "Frais d'inscription réglés lors de l'inscription.",
-            ]);
-
+            $inscriptAmount = $isReEnrollment ? 0 : ($paymentService->resolveFeeAmount($inscriptFeeType, $enrollment) ?? 0);
             $paidNow = $customAmountPaid !== null ? $customAmountPaid : $inscriptAmount;
             $surplusPayment = 0.0;
 
-            if ($paidNow > 0) {
-                $amountToInscript = min($paidNow, $inscriptAmount);
-                if ($amountToInscript > 0) {
-                    $paymentService->recordPayment($inscriptInvoice, [
-                        'amount' => $amountToInscript,
-                        'payment_method' => $paymentMethod,
-                        'payment_date' => now()->toDateString(),
-                        'reference' => $paymentReference ?? 'RECU-INCS-'.strtoupper(substr(md5(uniqid()), 0, 6)),
-                        'recorded_by' => auth()->user()?->name ?? 'Système',
-                        'notes' => "Règlement des frais d'inscription du matricule {$student->matricule}",
-                    ]);
+            if ($inscriptAmount > 0) {
+                $inscriptInvoice = Invoice::create([
+                    'invoice_number' => $paymentService->generateInvoiceNumber(),
+                    'student_id' => $student->id,
+                    'enrollment_id' => $enrollment->id,
+                    'academic_year_id' => $activeYear->id,
+                    'fee_type_id' => $inscriptFeeType->id,
+                    'amount_due' => $inscriptAmount,
+                    'amount_paid' => 0,
+                    'status' => 'IMPAYEE',
+                    'due_date' => now()->toDateString(),
+                    'notes' => "Frais d'inscription réglés lors de l'inscription.",
+                ]);
+
+                if ($paidNow > 0) {
+                    $amountToInscript = min($paidNow, $inscriptAmount);
+                    if ($amountToInscript > 0) {
+                        $paymentService->recordPayment($inscriptInvoice, [
+                            'amount' => $amountToInscript,
+                            'payment_method' => $paymentMethod,
+                            'payment_date' => now()->toDateString(),
+                            'reference' => $paymentReference ?? 'RECU-INCS-'.strtoupper(substr(md5(uniqid()), 0, 6)),
+                            'recorded_by' => auth()->user()?->name ?? 'Système',
+                            'notes' => "Règlement des frais d'inscription du matricule {$student->matricule}",
+                        ]);
+                    }
+                    $surplusPayment = max(0.0, (float) ($paidNow - $inscriptAmount));
                 }
-                $surplusPayment = max(0.0, (float) ($paidNow - $inscriptAmount));
+            } else {
+                // Pour une réinscription, tout versement effectué va directement en acompte sur la scolarité (Tranche 1)
+                $surplusPayment = max(0.0, (float) $paidNow);
             }
 
             // 6. Generate Tuition in 3 mandatory tranches (50%, 35%, 15%)
@@ -210,43 +187,9 @@ class EnrollmentService
             ]);
 
             // Inscription fee & Scolarité tranches
+            // RÈGLE ÉTABLISSEMENT : Aucun frais d'inscription pour une réinscription d'ancien élève (0 FCFA)
             $paymentService = app(PaymentService::class);
-            $inscriptFeeType = FeeType::firstOrCreate(
-                ['code' => 'INSCRIPT'],
-                ['name' => "Frais d'inscription", 'is_recurring' => false, 'is_active' => true]
-            );
-
-            $inscriptAmount = $paymentService->resolveFeeAmount($inscriptFeeType, $enrollment) ?? 0;
-
-            $inscriptInvoice = Invoice::create([
-                'invoice_number' => $paymentService->generateInvoiceNumber(),
-                'student_id' => $student->id,
-                'enrollment_id' => $enrollment->id,
-                'academic_year_id' => $activeYear->id,
-                'fee_type_id' => $inscriptFeeType->id,
-                'amount_due' => $inscriptAmount,
-                'amount_paid' => 0,
-                'status' => 'IMPAYEE',
-                'due_date' => now()->toDateString(),
-                'notes' => "Frais de réinscription réglés lors de l'inscription.",
-            ]);
-
-            $paidNow = $customAmountPaid !== null ? $customAmountPaid : $inscriptAmount;
-            $surplusPayment = 0.0;
-
-            if ($paidNow > 0) {
-                $amountToInscript = min($paidNow, $inscriptAmount);
-                if ($amountToInscript > 0) {
-                    $paymentService->recordPayment($inscriptInvoice, [
-                        'amount' => $amountToInscript,
-                        'payment_method' => $paymentMethod,
-                        'payment_date' => now()->toDateString(),
-                        'reference' => $paymentReference ?? 'RECU-REINS-'.strtoupper(substr(md5(uniqid()), 0, 6)),
-                        'recorded_by' => auth()->user()?->name ?? 'Système',
-                    ]);
-                }
-                $surplusPayment = max(0.0, (float) ($paidNow - $inscriptAmount));
-            }
+            $surplusPayment = max(0.0, (float) ($customAmountPaid ?? 0.0));
 
             // Generate Tuition in 3 mandatory tranches (50%, 35%, 15%)
             $this->generateTuitionTranches(

@@ -10,7 +10,6 @@ use App\Models\SchoolSetting;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\TeacherAssignment;
-use App\Models\TimeSlot;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -99,19 +98,6 @@ class ScheduleController extends Controller
         $totalSlotsCount = Schedule::where('academic_year_id', $activeYearId)->count();
         $classSlotsCount = $selectedClass ? $selectedClass->schedules->count() : $totalSlotsCount;
 
-        // Plages horaires dynamiques depuis la base de données
-        $cycleId = $selectedClass?->level?->cycle_id ?? $selectedTeacher?->cycle_id ?? null;
-        $timeSlotsQuery = TimeSlot::active()->ordered();
-        if ($cycleId) {
-            $cycleSlots = (clone $timeSlotsQuery)->forCycle($cycleId)->get();
-            $timeSlots = $cycleSlots->isNotEmpty() ? $cycleSlots : (clone $timeSlotsQuery)->whereNull('cycle_id')->get();
-            if ($timeSlots->isEmpty()) {
-                $timeSlots = TimeSlot::active()->ordered()->get();
-            }
-        } else {
-            $timeSlots = TimeSlot::active()->ordered()->get();
-        }
-
         return view('schedules.index', compact(
             'schedules',
             'classes',
@@ -122,7 +108,6 @@ class ScheduleController extends Controller
             'selectedTeacherId',
             'selectedClass',
             'selectedTeacher',
-            'timeSlots',
             'viewType',
             'activeYear',
             'totalSlotsCount',

@@ -275,36 +275,8 @@
             'SAMEDI' => 'Samedi',
         ];
 
-        $dbSlots = $timeSlots ?? \App\Models\TimeSlot::active()->ordered()->get();
-        if ($dbSlots instanceof \Illuminate\Support\Collection && $dbSlots->isNotEmpty()) {
-            $timeSlots = $dbSlots
-                ->map(
-                    fn($ts) => [
-                        'start' => substr($ts->start_time, 0, 5),
-                        'end' => substr($ts->end_time, 0, 5),
-                        'label' => $ts->label ?: substr($ts->start_time, 0, 5) . ' - ' . substr($ts->end_time, 0, 5),
-                        'is_pause' => (bool) $ts->is_pause,
-                    ],
-                )
-                ->toArray();
-        } elseif (!is_array($timeSlots) || empty($timeSlots)) {
-            $timeSlots = [
-                ['start' => '07:00', 'end' => '08:00', 'label' => '07h-08h'],
-                ['start' => '08:00', 'end' => '09:00', 'label' => '08h-09h'],
-                ['start' => '09:00', 'end' => '10:00', 'label' => '09h-10h'],
-                ['start' => '10:00', 'end' => '11:00', 'label' => '10h-11h'],
-                ['start' => '11:00', 'end' => '12:00', 'label' => '11h-12h'],
-                ['start' => '12:00', 'end' => '13:00', 'label' => '12h-13h', 'is_pause' => true],
-                ['start' => '13:00', 'end' => '14:00', 'label' => '13h-14h'],
-                ['start' => '14:00', 'end' => '15:00', 'label' => '14h-15h'],
-                ['start' => '15:00', 'end' => '16:00', 'label' => '15h-16h'],
-                ['start' => '16:00', 'end' => '17:00', 'label' => '16h-17h'],
-                ['start' => '17:00', 'end' => '18:00', 'label' => '17h-18h'],
-            ];
-        }
-
         $allSlots = $schedules->flatten();
-        $essentials = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00'];
+        $timeSlots = \App\Models\Schedule::extractTimeSlots($allSlots, $schoolClass->isPrimaire());
     @endphp
 
     <table>
@@ -318,29 +290,30 @@
         </thead>
         <tbody>
             @foreach ($timeSlots as $slot)
-                @php
-                    $isPause = $slot['is_pause'] ?? false;
-                    $rowSlots = $allSlots->filter(
-                        fn($s) => substr($s->start_time, 0, 5) < $slot['end'] &&
-                            substr($s->end_time, 0, 5) > $slot['start'],
-                    );
-                    $show = $rowSlots->isNotEmpty() || in_array($slot['start'], $essentials) || $isPause;
-                @endphp
-                @if ($show)
-                    <tr class="{{ $isPause ? 'pause-row' : '' }}">
+                @if ($slot['is_pause'] ?? false)
+                    <tr class="pause-row" style="background-color: #fffbeb; border-top: 1.5px solid #cbd5e1; border-bottom: 1.5px solid #cbd5e1;">
+                        <td class="time-cell" style="background-color: #f8fafc;">
+                            <span class="time-label" style="background: #fef3c7; color: #92400e;">{{ $slot['label'] }}</span>
+                        </td>
+                        <td colspan="{{ count($daysList) }}" style="text-align: center; vertical-align: middle; padding: 5px 3px; background-color: #fffbeb;">
+                            <div style="font-weight: bold; font-size: 9px; color: #0f172a; line-height: 1.2;">{{ $slot['pause_title'] ?? $slot['label'] }}</div>
+                            <div style="font-weight: bold; font-size: 8px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 1px;">{{ $slot['pause_subtitle'] ?? 'RECREATION' }}</div>
+                        </td>
+                    </tr>
+                @else
+                    <tr>
                         <td class="time-cell">
                             <span class="time-label">{{ $slot['label'] }}</span>
-                            @if ($isPause)
-                                <span class="pause-label">Dejeuner</span>
-                            @endif
                         </td>
                         @foreach ($daysList as $dayKey => $dayLabel)
                             @php
-                                $cellSlots = $allSlots->filter(
-                                    fn($s) => $s->day_of_week === $dayKey &&
-                                        substr($s->start_time, 0, 5) < $slot['end'] &&
-                                        substr($s->end_time, 0, 5) > $slot['start'],
-                                );
+                                $cellSlots = $allSlots->filter(function ($s) use ($dayKey, $slot) {
+                                    $sStart = is_string($s->start_time) ? substr($s->start_time, 0, 5) : $s->start_time?->format('H:i');
+                                    $sEnd = is_string($s->end_time) ? substr($s->end_time, 0, 5) : $s->end_time?->format('H:i');
+                                    return $s->day_of_week === $dayKey &&
+                                        $sStart === $slot['start'] &&
+                                        $sEnd === $slot['end'];
+                                });
                             @endphp
                             <td>
                                 @forelse ($cellSlots as $s)

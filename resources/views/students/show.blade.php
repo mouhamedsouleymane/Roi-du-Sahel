@@ -205,10 +205,9 @@
                                                     class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[10px]">
                                                     Appel
                                                 </a>
-                                                <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $guardian->phone_primary) }}"
-                                                    target="_blank"
-                                                    class="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded-lg text-[10px]">
-                                                    WhatsApp
+                                                <a href="{{ route('messages.index', ['guardian_id' => $guardian->id, 'student_id' => $student->id]) }}"
+                                                    class="px-2 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold rounded-lg text-[10px]">
+                                                    💬 Message
                                                 </a>
                                             </div>
                                         @endif

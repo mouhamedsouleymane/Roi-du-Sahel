@@ -361,7 +361,7 @@ class PaymentTest extends TestCase
         $response->assertDontSee('FACT-2025-00101');
     }
 
-    public function test_whatsapp_payment_reminders_command_runs(): void
+    public function test_payment_reminders_command_runs(): void
     {
         $data = $this->createBaseData();
 
@@ -384,7 +384,7 @@ class PaymentTest extends TestCase
             'status' => 'IMPAYEE',
         ]);
 
-        $this->artisan('whatsapp:send-payment-reminders')
+        $this->artisan('messages:send-payment-reminders')
             ->assertSuccessful();
     }
 }

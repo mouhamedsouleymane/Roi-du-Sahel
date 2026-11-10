@@ -14,6 +14,7 @@ class SchoolSettingTest extends TestCase
     public function test_settings_page_can_be_rendered(): void
     {
         $user = User::factory()->create();
+        $user->assignRole('Super Admin');
 
         SchoolSetting::set('school_name', 'Complexe Scolaire Privé Les Rois du Sahel');
 
@@ -26,6 +27,7 @@ class SchoolSettingTest extends TestCase
     public function test_settings_can_be_updated(): void
     {
         $user = User::factory()->create();
+        $user->assignRole('Super Admin');
 
         SchoolSetting::set('school_name', 'Old Name');
 

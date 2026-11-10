@@ -44,15 +44,16 @@
                             </div>
 
                             <div>
-                                <label for="first_name" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Prénom(s) *</label>
-                                <input type="text" id="first_name" name="first_name" required value="{{ old('first_name', $guardian->first_name) }}"
+                                <label for="first_name" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Prénom(s) (Optionnel)</label>
+                                <input type="text" id="first_name" name="first_name" value="{{ old('first_name', $guardian->first_name) }}"
                                        class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('first_name') <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
-                                <label for="relationship" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lien de Parenté *</label>
-                                <select id="relationship" name="relationship" required class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
+                                <label for="relationship" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lien de Parenté (Optionnel)</label>
+                                <select id="relationship" name="relationship" class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
+                                    <option value="">-- Non spécifié --</option>
                                     <option value="PERE" {{ old('relationship', $guardian->relationship) === 'PERE' ? 'selected' : '' }}>Père</option>
                                     <option value="MERE" {{ old('relationship', $guardian->relationship) === 'MERE' ? 'selected' : '' }}>Mère</option>
                                     <option value="TUTEUR_LEGAL" {{ old('relationship', $guardian->relationship) === 'TUTEUR_LEGAL' ? 'selected' : '' }}>Tuteur Légal</option>
@@ -79,7 +80,7 @@
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                             <div>
-                                <label for="phone_primary" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Téléphone Principal (WhatsApp) *</label>
+                                <label for="phone_primary" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Téléphone Principal (Portail Parent) *</label>
                                 <input type="text" id="phone_primary" name="phone_primary" required value="{{ old('phone_primary', $guardian->phone_primary) }}"
                                        class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('phone_primary') <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span> @enderror

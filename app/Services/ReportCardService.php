@@ -13,6 +13,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Subject;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class ReportCardService
 {
@@ -417,9 +418,25 @@ class ReportCardService
      */
     public function publishForClass(int $classId, Period $period): int
     {
-        return ReportCard::query()->where('class_id', $classId)
+        $cards = ReportCard::query()
+            ->with(['student.guardians', 'period', 'schoolClass'])
+            ->where('class_id', $classId)
             ->where('period_id', $period->id)
-            ->update(['is_published' => true]);
+            ->get();
+
+        $messaging = app(InternalMessagingService::class);
+        $count = 0;
+
+        foreach ($cards as $card) {
+            $wasPublished = (bool) $card->is_published;
+            $card->update(['is_published' => true]);
+            if (! $wasPublished && Schema::hasTable('school_messages')) {
+                $messaging->notifyReportCardPublished($card, auth()->id());
+            }
+            $count++;
+        }
+
+        return $count;
     }
 
     /**

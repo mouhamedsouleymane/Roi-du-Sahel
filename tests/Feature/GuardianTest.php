@@ -153,4 +153,45 @@ class GuardianTest extends TestCase
         $this->assertSame('TUTEUR_LEGAL', $guardian->relationship);
         $this->assertSame('+227 90 99 88 00', $guardian->phone_primary);
     }
+
+    public function test_guardian_can_be_stored_with_minimal_fields(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->post(route('guardians.store'), [
+            'last_name' => 'Kassoum',
+            'phone_primary' => '+227 90 44 33 22',
+        ]);
+
+        $guardian = Guardian::where('phone_primary', '+227 90 44 33 22')->first();
+        $this->assertNotNull($guardian);
+        $this->assertSame('Kassoum', $guardian->last_name);
+        $this->assertNull($guardian->first_name);
+        $this->assertSame('TUTEUR_LEGAL', $guardian->relationship);
+        $this->assertNull($guardian->user_id);
+    }
+
+    public function test_guardian_portal_account_can_be_created_on_demand(): void
+    {
+        $user = User::factory()->create();
+
+        $guardian = Guardian::create([
+            'last_name' => 'Harouna',
+            'first_name' => 'Salifou',
+            'phone_primary' => '+227 96 11 22 33',
+        ]);
+
+        $this->assertNull($guardian->user_id);
+
+        $response = $this->actingAs($user)->post(route('guardians.create-account', $guardian));
+
+        $response->assertRedirect(route('guardians.show', $guardian));
+        $response->assertSessionHas('status');
+
+        $guardian->refresh();
+        $this->assertNotNull($guardian->user_id);
+        $this->assertNotNull($guardian->user);
+        $this->assertTrue($guardian->user->hasRole('Parent'));
+        $this->assertSame('96112233', $guardian->user->phone);
+    }
 }

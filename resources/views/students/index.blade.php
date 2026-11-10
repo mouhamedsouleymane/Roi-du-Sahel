@@ -495,9 +495,9 @@
                                                         class="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 mt-0.5">
                                                         <span>📞 {{ $primaryGuardian->phone_primary }}</span>
                                                         @if ($primaryGuardian->phone_primary)
-                                                            <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $primaryGuardian->phone_primary) }}"
-                                                                target="_blank" title="WhatsApp"
-                                                                class="text-emerald-600 hover:text-emerald-700 text-xs">
+                                                            <a href="{{ route('messages.index', ['guardian_id' => $primaryGuardian->id]) }}"
+                                                                title="Messagerie Interne"
+                                                                class="text-purple-700 hover:text-purple-900 text-xs">
                                                                 💬
                                                             </a>
                                                         @endif

@@ -149,7 +149,7 @@
                             <tr class="bg-slate-50/80 text-[11px] font-black text-slate-500 uppercase tracking-wider">
                                 <th class="px-6 py-4 text-left">Parent / Tuteur</th>
 
-                                <th class="px-6 py-4 text-left">Téléphones & WhatsApp</th>
+                                <th class="px-6 py-4 text-left">Téléphones & Messagerie</th>
 
                                 <th class="px-6 py-4 text-left">Enfant(s) Rattaché(s)</th>
                                 <th class="px-6 py-4 text-right">Actions</th>
@@ -180,7 +180,7 @@
 
 
 
-                                    <!-- Téléphones & WhatsApp -->
+                                    <!-- Téléphones & Messagerie -->
                                     <td class="px-6 py-4 whitespace-nowrap text-xs">
                                         <div class="flex items-center gap-2 font-mono font-bold text-slate-900">
                                             <span>📞 {{ $guardian->phone_primary }}</span>
@@ -191,12 +191,11 @@
                                                         title="Appeler">
                                                         Appel
                                                     </a>
-                                                    <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $guardian->phone_primary) }}"
-                                                        target="_blank"
-                                                        class="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded-lg text-[10px] flex items-center gap-0.5"
-                                                        title="Envoyer un message WhatsApp">
+                                                    <a href="{{ route('messages.index', ['guardian_id' => $guardian->id]) }}"
+                                                        class="px-2 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold rounded-lg text-[10px] flex items-center gap-0.5"
+                                                        title="Envoyer un message interne">
                                                         <span>💬</span>
-                                                        <span>WhatsApp</span>
+                                                        <span>Message</span>
                                                     </a>
                                                 </div>
                                             @endif

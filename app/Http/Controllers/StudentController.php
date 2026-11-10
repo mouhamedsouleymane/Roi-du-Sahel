@@ -204,7 +204,7 @@ class StudentController extends Controller
             'last_name' => 'required|string|max:125',
             'gender' => 'required|in:M,F',
             'birth_date' => 'required|date',
-            'birth_place' => 'required|string|max:125',
+            'birth_place' => 'nullable|string|max:125',
             'blood_group' => 'nullable|string|max:10',
             'previous_school' => 'nullable|string|max:191',
             'medical_notes' => 'nullable|string',

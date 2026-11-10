@@ -158,7 +158,8 @@
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('login') }}" class="space-y-4">
+                    <form method="POST" action="{{ route('login') }}" class="space-y-4"
+                          onsubmit="if(document.getElementById('password')?.value){ try { localStorage.setItem('user_saved_password', document.getElementById('password').value); localStorage.setItem('user_saved_login', document.getElementById('phone')?.value || ''); } catch(e){} }">
                         @csrf
 
                         {{-- Identifiant : Téléphone ou Email --}}

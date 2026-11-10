@@ -157,8 +157,8 @@
                         </div>
                     </template>
 
-                    {{-- Paramètres Horaires et Salle --}}
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-4 border-t border-slate-100">
+                    {{-- Paramètres Horaires --}}
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-100">
                         <div>
                             <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Jour *</label>
                             <select name="day_of_week" required class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
@@ -177,12 +177,6 @@
                         <div>
                             <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Heure de Fin *</label>
                             <input type="time" name="end_time" required x-model="endTime"
-                                   class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Salle</label>
-                            <input type="text" name="room_number" value="{{ old('room_number', $schedule->room_number) }}" placeholder="Ex: Salle 104, Labo..."
                                    class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                         </div>
                     </div>

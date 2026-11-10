@@ -67,9 +67,9 @@ class GuardianController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'first_name' => 'required|string|max:125',
             'last_name' => 'required|string|max:125',
-            'relationship' => 'required|string|max:50',
+            'first_name' => 'nullable|string|max:125',
+            'relationship' => 'nullable|string|max:50',
             'phone_primary' => 'required|string|max:50',
             'phone_secondary' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:125',
@@ -78,42 +78,14 @@ class GuardianController extends Controller
             'address' => 'nullable|string|max:191',
         ]);
 
-        // Clean & Normalize Phone Number (extract 8 digits)
-        $digits = preg_replace('/\D/', '', $validated['phone_primary']);
-        $cleanPhone = strlen($digits) > 8 ? substr($digits, -8) : $digits;
+        $validated['relationship'] = $validated['relationship'] ?? 'TUTEUR_LEGAL';
+        $validated['city'] = $validated['city'] ?? 'Niamey';
 
-        // Find or create User for Parent
-        $user = null;
-        if (! empty($validated['email'])) {
-            $user = User::where('email', $validated['email'])->first();
-        }
-        if (! $user && ! empty($cleanPhone)) {
-            $user = User::where('phone', $cleanPhone)->first();
-        }
-
-        if (! $user) {
-            $userEmail = ! empty($validated['email']) ? $validated['email'] : "parent.{$cleanPhone}@roisdusahel.ne";
-            if (User::where('email', $userEmail)->exists()) {
-                $userEmail = "parent.{$cleanPhone}.".uniqid().'@roisdusahel.ne';
-            }
-
-            $user = User::create([
-                'name' => trim($validated['first_name'].' '.$validated['last_name']),
-                'email' => $userEmail,
-                'phone' => ! empty($cleanPhone) ? $cleanPhone : null,
-                'password' => Hash::make('password'),
-                'email_verified_at' => now(),
-            ]);
-
-            $user->assignRole('Parent');
-        }
-
-        $validated['user_id'] = $user->id;
-
+        // La création de compte d'accès portail parent se fait à la demande, pas automatiquement.
         $guardian = Guardian::create($validated);
 
         return redirect()->route('guardians.show', $guardian)
-            ->with('status', 'Le dossier du tuteur a été créé et son compte d\'accès Espace Parent a été activé.');
+            ->with('status', 'Le dossier du tuteur a été créé avec succès.');
     }
 
     /**
@@ -140,9 +112,9 @@ class GuardianController extends Controller
     public function update(Request $request, Guardian $guardian): RedirectResponse
     {
         $validated = $request->validate([
-            'first_name' => 'required|string|max:125',
             'last_name' => 'required|string|max:125',
-            'relationship' => 'required|string|max:50',
+            'first_name' => 'nullable|string|max:125',
+            'relationship' => 'nullable|string|max:50',
             'phone_primary' => 'required|string|max:50',
             'phone_secondary' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:125',
@@ -151,27 +123,57 @@ class GuardianController extends Controller
             'address' => 'nullable|string|max:191',
         ]);
 
+        $validated['relationship'] = $validated['relationship'] ?? 'TUTEUR_LEGAL';
+
         $digits = preg_replace('/\D/', '', $validated['phone_primary']);
         $cleanPhone = strlen($digits) > 8 ? substr($digits, -8) : $digits;
 
         $guardian->update($validated);
 
         if ($guardian->user) {
-            // Synchronise le compte existant
+            // Synchronise les informations du compte utilisateur déjà existant
+            $fullName = trim(($validated['first_name'] ?? '').' '.$validated['last_name']);
             $guardian->user->update([
-                'name' => trim($validated['first_name'].' '.$validated['last_name']),
+                'name' => ! empty($fullName) ? $fullName : $guardian->user->name,
                 'email' => ! empty($validated['email']) ? $validated['email'] : $guardian->user->email,
                 'phone' => ! empty($cleanPhone) ? $cleanPhone : $guardian->user->phone,
             ]);
-        } else {
-            // Aucun compte lié — création automatique (parents importés anciennement)
-            $userEmail = ! empty($validated['email']) ? $validated['email'] : "parent.{$cleanPhone}@roisdusahel.ne";
+        }
+
+        return redirect()->route('guardians.show', $guardian)
+            ->with('status', 'Le dossier du tuteur a été mis à jour avec succès.');
+    }
+
+    /**
+     * Créer le compte d'accès au portail parent à la demande.
+     */
+    public function createAccount(Guardian $guardian): RedirectResponse
+    {
+        if ($guardian->user_id) {
+            return redirect()->route('guardians.show', $guardian)
+                ->with('status', 'Ce tuteur dispose déjà d\'un compte utilisateur actif.');
+        }
+
+        $digits = preg_replace('/\D/', '', $guardian->phone_primary);
+        $cleanPhone = strlen($digits) > 8 ? substr($digits, -8) : $digits;
+
+        $user = null;
+        if (! empty($guardian->email)) {
+            $user = User::where('email', $guardian->email)->first();
+        }
+        if (! $user && ! empty($cleanPhone)) {
+            $user = User::where('phone', $cleanPhone)->first();
+        }
+
+        if (! $user) {
+            $userEmail = ! empty($guardian->email) ? $guardian->email : "parent.{$cleanPhone}@roisdusahel.ne";
             if (User::where('email', $userEmail)->exists()) {
                 $userEmail = "parent.{$cleanPhone}.".uniqid().'@roisdusahel.ne';
             }
 
+            $fullName = trim(($guardian->first_name ?? '').' '.($guardian->last_name ?? ''));
             $user = User::create([
-                'name' => trim($validated['first_name'].' '.$validated['last_name']),
+                'name' => ! empty($fullName) ? $fullName : 'Parent / Tuteur',
                 'email' => $userEmail,
                 'phone' => ! empty($cleanPhone) ? $cleanPhone : null,
                 'password' => Hash::make('password'),
@@ -179,10 +181,11 @@ class GuardianController extends Controller
             ]);
 
             $user->assignRole('Parent');
-            $guardian->update(['user_id' => $user->id]);
         }
 
+        $guardian->update(['user_id' => $user->id]);
+
         return redirect()->route('guardians.show', $guardian)
-            ->with('status', 'Le dossier du tuteur a été mis à jour avec succès.');
+            ->with('status', "Le compte portail parent a été créé avec succès pour {$guardian->first_name} {$guardian->last_name} (Identifiant : ".($user->phone ?? $user->email).').');
     }
 }

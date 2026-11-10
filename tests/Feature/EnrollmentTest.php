@@ -405,4 +405,117 @@ class EnrollmentTest extends TestCase
         $response->assertSee('INS-2025-0007');
         $response->assertSee('Fatima');
     }
+
+    public function test_re_enrollment_charges_zero_inscription_fee(): void
+    {
+        $user = User::factory()->create();
+
+        $year = AcademicYear::create([
+            'name' => '2025-2026',
+            'start_date' => '2025-09-15',
+            'end_date' => '2026-06-30',
+            'is_active' => true,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège']);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => '6EME', 'name' => 'Sixième']);
+        $class = SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $level->id, 'name' => '6ème A', 'capacity' => 40]);
+
+        $inscriptFee = FeeType::create(['code' => 'INSCRIPT', 'name' => "Frais d'inscription", 'is_recurring' => false]);
+        $scolariteFee = FeeType::create(['code' => 'SCOLARITE', 'name' => 'Frais de scolarité', 'is_recurring' => true]);
+
+        FeeStructure::create([
+            'fee_type_id' => $inscriptFee->id,
+            'academic_year_id' => $year->id,
+            'cycle_id' => $cycle->id,
+            'amount' => 30000,
+        ]);
+
+        FeeStructure::create([
+            'fee_type_id' => $scolariteFee->id,
+            'academic_year_id' => $year->id,
+            'cycle_id' => $cycle->id,
+            'amount' => 100000,
+        ]);
+
+        // Pay 20 000 FCFA for a REINSCRIPTION
+        $response = $this->actingAs($user)->post('/enrollments', [
+            'first_name' => 'Seydou',
+            'last_name' => 'Garba',
+            'gender' => 'M',
+            'birth_date' => '2012-04-10',
+            'guardian_last_name' => 'Garba',
+            'phone_primary' => '+227 90 99 11 22',
+            'class_id' => $class->id,
+            'type' => 'REINSCRIPTION',
+            'payment_method' => 'ESPECES',
+            'amount_paid' => 20000,
+        ]);
+
+        $response->assertSessionHasNoErrors();
+
+        // Must NOT have any inscription invoice
+        $this->assertDatabaseMissing('invoices', [
+            'fee_type_id' => $inscriptFee->id,
+        ]);
+
+        // Tuition Tranche 1 (50% = 50 000) must receive the 20 000 payment directly
+        $t1Fee = FeeType::where('code', 'SCOLARITE_T1')->first();
+        $this->assertNotNull($t1Fee);
+        $t1Invoice = Invoice::where('fee_type_id', $t1Fee->id)->first();
+        $this->assertNotNull($t1Invoice);
+        $this->assertEquals(50000, (float) $t1Invoice->amount_due);
+        $this->assertEquals(20000, (float) $t1Invoice->amount_paid);
+        $this->assertEquals('PARTIELLE', $t1Invoice->status);
+    }
+
+    public function test_enrollment_succeeds_without_optional_fields_and_does_not_create_guardian_user(): void
+    {
+        $user = User::factory()->create();
+
+        $year = AcademicYear::create([
+            'name' => '2025-2026',
+            'start_date' => '2025-09-15',
+            'end_date' => '2026-06-30',
+            'is_active' => true,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'PRIMAIRE', 'name' => 'Primaire']);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => 'CM2', 'name' => 'CM2']);
+        $class = SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $level->id, 'name' => 'CM2 A', 'capacity' => 35]);
+
+        $usersCountBefore = User::count();
+
+        // Enrolling with strictly the minimal fields (as in Excel: Nom, Prénom, Sexe, Date de naissance, Nom du tuteur, Téléphone, Classe, Type)
+        $response = $this->actingAs($user)->post('/enrollments', [
+            'last_name' => 'Oumarou',
+            'first_name' => 'Mariama',
+            'gender' => 'F',
+            'birth_date' => '2015-09-10',
+            'guardian_last_name' => 'Oumarou',
+            'phone_primary' => '+227 91 22 33 44',
+            'class_id' => $class->id,
+            'type' => 'NOUVEAU',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+
+        // Student created without birth_place
+        $this->assertDatabaseHas('students', [
+            'last_name' => 'Oumarou',
+            'first_name' => 'Mariama',
+            'birth_place' => null,
+        ]);
+
+        // Guardian created with default/nullable fields
+        $this->assertDatabaseHas('guardians', [
+            'last_name' => 'Oumarou',
+            'first_name' => null,
+            'phone_primary' => '+227 91 22 33 44',
+            'user_id' => null,
+        ]);
+
+        // No automatic User was created for the guardian
+        $this->assertSame($usersCountBefore, User::count());
+    }
 }

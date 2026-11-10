@@ -12,19 +12,16 @@
                     @php
                         $start = \Carbon\Carbon::parse($schedule->start_time);
                         $end = \Carbon\Carbon::parse($schedule->end_time);
-                        $durationMinutes = $end->diffInMinutes($start);
+                        $durationMinutes = (int) abs($end->diffInMinutes($start));
                         $hours = intdiv($durationMinutes, 60);
                         $mins = $durationMinutes % 60;
-                        $durationText = ($hours > 0 ? $hours . 'h' : '') . ($mins > 0 ? sprintf('%02d', $mins) : ($hours > 0 ? '00' : ''));
+                        $durationText = $hours > 0
+                            ? ($hours . 'h' . ($mins > 0 ? sprintf('%02d', $mins) : ''))
+                            : ($mins . ' min');
                     @endphp
                     <span class="px-2.5 py-1 bg-indigo-100 text-indigo-900 rounded-lg text-xs font-black">
                         ⏱️ Durée : {{ $durationText }}
                     </span>
-                    @if ($schedule->room_number)
-                        <span class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-black">
-                            📍 {{ $schedule->room_number }}
-                        </span>
-                    @endif
                 </div>
                 <h2 class="font-black text-2xl text-purple-950 leading-tight mt-2">
                     {{ $schedule->subject?->name }} — {{ $schedule->schoolClass?->name }}
@@ -127,9 +124,6 @@
                                 <div class="text-xs text-slate-500 mt-0.5">
                                     Horaires : <strong class="text-slate-800">{{ substr($schedule->start_time, 0, 5) }} à {{ substr($schedule->end_time, 0, 5) }}</strong> ({{ $durationText }})
                                 </div>
-                                <div class="text-xs text-slate-500 mt-0.5">
-                                    Salle de cours : <strong class="text-purple-900">{{ $schedule->room_number ?? 'Non définie' }}</strong>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -155,11 +149,6 @@
                                         <div class="text-xs font-extrabold mt-1">
                                             {{ substr($slot->start_time, 0, 5) }} – {{ substr($slot->end_time, 0, 5) }}
                                         </div>
-                                        @if ($slot->room_number)
-                                            <div class="text-[11px] opacity-80 mt-0.5">
-                                                Salle : {{ $slot->room_number }}
-                                            </div>
-                                        @endif
                                     </div>
                                 @endforeach
                             </div>

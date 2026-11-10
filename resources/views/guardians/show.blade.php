@@ -68,11 +68,10 @@
                             <span>📞</span>
                             <span>Appeler ({{ $guardian->phone_primary }})</span>
                         </a>
-                        <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $guardian->phone_primary) }}"
-                           target="_blank"
-                           class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs rounded-2xl transition shadow-md flex items-center gap-1.5">
+                        <a href="{{ route('messages.index', ['guardian_id' => $guardian->id]) }}"
+                           class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-purple-950 font-black text-xs rounded-2xl transition shadow-md flex items-center gap-1.5">
                             <span>💬</span>
-                            <span>WhatsApp</span>
+                            <span>Messagerie Interne</span>
                         </a>
                     @endif
                     @if ($guardian->email)
@@ -137,7 +136,7 @@
                         </div>
 
                         <!-- Statut Compte d'Accès Espace Parent -->
-                        <div class="col-span-2 p-4 bg-purple-50/60 rounded-2xl border border-purple-100 flex items-center justify-between">
+                        <div class="col-span-2 p-4 bg-purple-50/60 rounded-2xl border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="flex items-center gap-3">
                                 <span class="text-xl">🔐</span>
                                 <div>
@@ -146,15 +145,23 @@
                                         @if ($guardian->user)
                                             Identifiant de connexion : <strong class="text-purple-900 font-mono">{{ $guardian->user->phone ?? $guardian->user->email }}</strong>
                                         @else
-                                            <span class="text-amber-700">Compte en attente d'association</span>
+                                            <span class="text-slate-500">Aucun compte actif (création à la demande du parent)</span>
                                         @endif
                                     </div>
                                 </div>
                             </div>
                             @if ($guardian->user)
-                                <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
+                                <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider self-start sm:self-center">
                                     ✅ Compte Actif
                                 </span>
+                            @else
+                                <form method="POST" action="{{ route('guardians.create-account', $guardian) }}">
+                                    @csrf
+                                    <button type="submit" class="px-3.5 py-2 bg-purple-900 hover:bg-purple-800 text-amber-300 rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm self-start sm:self-center">
+                                        <span>➕</span>
+                                        <span>Créer le Compte Portail</span>
+                                    </button>
+                                </form>
                             @endif
                         </div>
                     </div>

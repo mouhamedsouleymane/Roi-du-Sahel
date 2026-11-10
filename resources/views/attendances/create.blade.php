@@ -38,16 +38,26 @@
                 <h3 class="text-sm font-black text-purple-950 mb-4">Paramètres de la feuille</h3>
                 <form method="GET"
                       action="{{ request()->routeIs('attendances.edit') ? route('attendances.edit') : route('attendances.create') }}"
-                      data-no-confirm="true"
-                      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-end">
+                      data-no-confirm="true">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-end">
 
-                    {{-- Classe fixée, non modifiable --}}
-                    <input type="hidden" name="class_id" value="{{ $selectedClassId }}" />
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">Classe</label>
-                        <div class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 font-black text-slate-700">
-                            {{ $selectedClass?->level->cycle->name }} — {{ $selectedClass?->name }}
-                        </div>
+                        @if ($classes->count() > 1)
+                            <select name="class_id" onchange="this.form.submit()"
+                                    class="w-full text-xs border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500 font-bold">
+                                @foreach ($classes as $cls)
+                                    <option value="{{ $cls->id }}" {{ $selectedClassId == $cls->id ? 'selected' : '' }}>
+                                        {{ $cls->level->cycle->name }} — {{ $cls->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @else
+                            <input type="hidden" name="class_id" value="{{ $selectedClassId }}" />
+                            <div class="w-full text-xs border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 font-black text-slate-700">
+                                {{ $selectedClass?->level->cycle->name }} — {{ $selectedClass?->name }}
+                            </div>
+                        @endif
                     </div>
 
                     <div>

@@ -41,48 +41,6 @@
             'SAMEDI' => 'Samedi',
         ];
 
-        // Plages horaires dynamiques issues de la BDD ou repli
-        $gridSlots = [];
-        if (
-            isset($timeSlots) &&
-            ($timeSlots instanceof \Illuminate\Support\Collection || is_array($timeSlots)) &&
-            count($timeSlots) > 0
-        ) {
-            foreach ($timeSlots as $slot) {
-                if (is_array($slot)) {
-                    $gridSlots[] = $slot;
-                } else {
-                    $startFormatted = is_string($slot->start_time)
-                        ? substr($slot->start_time, 0, 5)
-                        : $slot->start_time?->format('H:i');
-                    $endFormatted = is_string($slot->end_time)
-                        ? substr($slot->end_time, 0, 5)
-                        : $slot->end_time?->format('H:i');
-                    $gridSlots[] = [
-                        'start' => $startFormatted,
-                        'end' => $endFormatted,
-                        'label' => $slot->label ?? "{$startFormatted} - {$endFormatted}",
-                        'name' => $slot->name,
-                        'is_pause' => (bool) $slot->is_pause,
-                    ];
-                }
-            }
-        } else {
-            $gridSlots = [
-                ['start' => '07:00', 'end' => '08:00', 'label' => '07:00 - 08:00'],
-                ['start' => '08:00', 'end' => '09:00', 'label' => '08:00 - 09:00'],
-                ['start' => '09:00', 'end' => '10:00', 'label' => '09:00 - 10:00'],
-                ['start' => '10:00', 'end' => '11:00', 'label' => '10:00 - 11:00'],
-                ['start' => '11:00', 'end' => '12:00', 'label' => '11:00 - 12:00'],
-                ['start' => '12:00', 'end' => '13:00', 'label' => '12:00 - 13:00', 'is_pause' => true],
-                ['start' => '13:00', 'end' => '14:00', 'label' => '13:00 - 14:00'],
-                ['start' => '14:00', 'end' => '15:00', 'label' => '14:00 - 15:00'],
-                ['start' => '15:00', 'end' => '16:00', 'label' => '15:00 - 16:00'],
-                ['start' => '16:00', 'end' => '17:00', 'label' => '16:00 - 17:00'],
-                ['start' => '17:00', 'end' => '18:00', 'label' => '17:00 - 18:00'],
-            ];
-        }
-        $timeSlots = $gridSlots;
     @endphp
 
     <div class="py-6 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen" x-data="{
@@ -247,6 +205,7 @@
                             @foreach ($cycleClassesList as $cls)
                                 @php
                                     $classSchedules = $cls->schedules;
+                                    $classTimeSlots = \App\Models\Schedule::extractTimeSlots($classSchedules, $cls->isPrimaire());
                                     $hasSchedules = $classSchedules->isNotEmpty();
                                 @endphp
 
@@ -309,24 +268,44 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody class="divide-y divide-slate-100 text-xs">
-                                                    @foreach ($timeSlots as $slotRange)
+                                                    @foreach ($classTimeSlots as $slotRange)
                                                         @php
                                                             $isPause = $slotRange['is_pause'] ?? false;
                                                         @endphp
-                                                        <tr
-                                                            class="hover:bg-purple-50/20 transition {{ $isPause ? 'bg-slate-50/60' : 'bg-white' }}">
-                                                            {{-- 1ère Colonne : Heures --}}
-                                                            <td
-                                                                class="p-2.5 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
-                                                                <span
-                                                                    class="inline-block px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-800 text-[10px] font-black">
-                                                                    {{ $slotRange['label'] }}
-                                                                </span>
-                                                                @if ($isPause)
+                                                        @if ($isPause)
+                                                            <tr class="bg-amber-50/40 border-y-2 border-slate-300">
+                                                                {{-- 1ère Colonne : Heures --}}
+                                                                <td
+                                                                    class="p-2.5 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
                                                                     <span
-                                                                        class="block text-[9px] font-bold text-amber-600 mt-0.5">Pause</span>
-                                                                @endif
-                                                            </td>
+                                                                        class="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-black">
+                                                                        {{ $slotRange['label'] }}
+                                                                    </span>
+                                                                </td>
+
+                                                                {{-- Colonne fusionnée sur toute la semaine --}}
+                                                                <td colspan="{{ count($daysList) }}"
+                                                                    class="p-2.5 text-center bg-amber-50/50 border-r border-slate-200">
+                                                                    <div
+                                                                        class="font-black text-xs text-slate-900 leading-tight">
+                                                                        {{ $slotRange['pause_title'] ?? $slotRange['label'] }}
+                                                                    </div>
+                                                                    <div
+                                                                        class="font-black text-xs text-slate-900 tracking-wider uppercase mt-0.5">
+                                                                        {{ $slotRange['pause_subtitle'] ?? 'RECREATION' }}
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        @else
+                                                            <tr class="hover:bg-purple-50/20 transition bg-white">
+                                                                {{-- 1ère Colonne : Heures --}}
+                                                                <td
+                                                                    class="p-2.5 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
+                                                                    <span
+                                                                        class="inline-block px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-800 text-[10px] font-black">
+                                                                        {{ $slotRange['label'] }}
+                                                                    </span>
+                                                                </td>
 
                                                             {{-- Colonnes Jours (Lundi à Samedi) --}}
                                                             @foreach ($daysList as $dayKey => $dayLabel)
@@ -334,11 +313,11 @@
                                                                     $cellSlots = $classSchedules->filter(function (
                                                                         $s,
                                                                     ) use ($dayKey, $slotRange) {
+                                                                        $sStart = is_string($s->start_time) ? substr($s->start_time, 0, 5) : $s->start_time?->format('H:i');
+                                                                        $sEnd = is_string($s->end_time) ? substr($s->end_time, 0, 5) : $s->end_time?->format('H:i');
                                                                         return $s->day_of_week === $dayKey &&
-                                                                            substr($s->start_time, 0, 5) <
-                                                                                $slotRange['end'] &&
-                                                                            substr($s->end_time, 0, 5) >
-                                                                                $slotRange['start'];
+                                                                            $sStart === $slotRange['start'] &&
+                                                                            $sEnd === $slotRange['end'];
                                                                     });
                                                                 @endphp
                                                                 <td
@@ -357,6 +336,7 @@
                                                                                         👤
                                                                                         {{ $slot->teacher?->user?->name ? Str::limit($slot->teacher->user->name, 14) : '—' }}
                                                                                     </div>
+
 
                                                                                     {{-- Actions no-print au survol --}}
                                                                                     <div
@@ -405,7 +385,8 @@
                                                                 </td>
                                                             @endforeach
                                                         </tr>
-                                                    @endforeach
+                                                    @endif
+                                                @endforeach
                                                 </tbody>
                                             </table>
                                         </div>
@@ -546,8 +527,8 @@
                             </div>
                         </div>
 
-                        {{-- Ligne 2 : Matière, Enseignant & Salle --}}
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {{-- Ligne 2 : Matière & Enseignant --}}
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {{-- Matière --}}
                             <div>
                                 <div class="flex items-center justify-between mb-1">
@@ -629,14 +610,6 @@
                                 </div>
                             </div>
 
-                            {{-- Salle --}}
-                            <div>
-                                <label for="room_number" class="block font-bold text-xs text-slate-700 mb-1">Salle
-                                    (Optionnelle)</label>
-                                <input type="text" id="room_number" name="room_number"
-                                    placeholder="Ex: Salle 1, Bât A..."
-                                    class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600" />
-                            </div>
                         </div>
 
                         <div class="flex justify-end pt-1">
@@ -682,8 +655,10 @@
                 {{-- ── GRILLE MATRICIELLE CLASSE : LIGNES = HEURES, COLONNES = JOURS ── --}}
                 @php
                     $classSlots = $selectedClass->schedules;
+                    $classTimeSlots = \App\Models\Schedule::extractTimeSlots($classSlots, $selectedClass->isPrimaire());
                 @endphp
 
+                @if ($classSlots->isNotEmpty())
                 <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 space-y-4">
                     <div class="overflow-x-auto rounded-2xl border border-slate-200 shadow-2xs">
                         <table class="w-full text-left border-collapse min-w-[750px]">
@@ -701,24 +676,44 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-xs">
-                                @foreach ($timeSlots as $slotRange)
+                                @foreach ($classTimeSlots as $slotRange)
                                     @php
                                         $isPause = $slotRange['is_pause'] ?? false;
                                     @endphp
-                                    <tr
-                                        class="hover:bg-purple-50/20 transition {{ $isPause ? 'bg-slate-50/60' : 'bg-white' }}">
-                                        {{-- 1ère Colonne : Heures --}}
-                                        <td
-                                            class="p-3 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
-                                            <span
-                                                class="inline-block px-2 py-1 rounded-md bg-slate-200/80 text-slate-800 text-[11px] font-black">
-                                                {{ $slotRange['label'] }}
-                                            </span>
-                                            @if ($isPause)
-                                                <span class="block text-[9px] font-bold text-amber-600 mt-0.5">Pause
-                                                    Déjeuner</span>
-                                            @endif
-                                        </td>
+                                    @if ($isPause)
+                                        <tr class="bg-amber-50/40 border-y-2 border-slate-300">
+                                            {{-- 1ère Colonne : Heures --}}
+                                            <td
+                                                class="p-3 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
+                                                <span
+                                                    class="inline-block px-2 py-1 rounded-md bg-amber-100 text-amber-900 text-[11px] font-black">
+                                                    {{ $slotRange['label'] }}
+                                                </span>
+                                            </td>
+
+                                            {{-- Colonne fusionnée sur toute la semaine --}}
+                                            <td colspan="{{ count($daysList) }}"
+                                                class="py-2.5 px-4 text-center bg-amber-50/50 border-r border-slate-200">
+                                                <div
+                                                    class="font-black text-xs text-slate-900 leading-tight">
+                                                    {{ $slotRange['pause_title'] ?? $slotRange['label'] }}
+                                                </div>
+                                                <div
+                                                    class="font-black text-xs text-slate-900 tracking-wider uppercase mt-0.5">
+                                                    {{ $slotRange['pause_subtitle'] ?? 'RECREATION' }}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @else
+                                        <tr class="hover:bg-purple-50/20 transition bg-white">
+                                            {{-- 1ère Colonne : Heures --}}
+                                            <td
+                                                class="p-3 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
+                                                <span
+                                                    class="inline-block px-2 py-1 rounded-md bg-slate-200/80 text-slate-800 text-[11px] font-black">
+                                                    {{ $slotRange['label'] }}
+                                                </span>
+                                            </td>
 
                                         {{-- Colonnes Jours (Lundi à Samedi) --}}
                                         @foreach ($daysList as $dayKey => $dayLabel)
@@ -727,9 +722,11 @@
                                                     $dayKey,
                                                     $slotRange,
                                                 ) {
+                                                    $sStart = is_string($s->start_time) ? substr($s->start_time, 0, 5) : $s->start_time?->format('H:i');
+                                                    $sEnd = is_string($s->end_time) ? substr($s->end_time, 0, 5) : $s->end_time?->format('H:i');
                                                     return $s->day_of_week === $dayKey &&
-                                                        substr($s->start_time, 0, 5) < $slotRange['end'] &&
-                                                        substr($s->end_time, 0, 5) > $slotRange['start'];
+                                                        $sStart === $slotRange['start'] &&
+                                                        $sEnd === $slotRange['end'];
                                                 });
                                             @endphp
                                             <td
@@ -750,6 +747,7 @@
                                                                     class="text-[10px] font-semibold text-slate-600 leading-tight">
                                                                     👤 {{ $slot->teacher?->user?->name ?? '—' }}
                                                                 </div>
+
 
                                                                 {{-- Actions no-print au hover --}}
                                                                 <div
@@ -796,11 +794,23 @@
                                             </td>
                                         @endforeach
                                     </tr>
-                                @endforeach
+                                @endif
+                            @endforeach
                             </tbody>
                         </table>
                     </div>
                 </div>
+                @else
+                    <div
+                        class="py-12 text-center text-slate-400 bg-white rounded-3xl border border-dashed border-slate-200 p-8 space-y-3">
+                        <div class="text-4xl">📅</div>
+                        <p class="text-sm font-bold text-slate-600">Aucun cours programmé pour cette classe cette semaine.</p>
+                        <a href="{{ route('schedules.create', ['class_id' => $selectedClass->id]) }}"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-950 text-white rounded-xl text-xs font-black shadow-xs hover:bg-purple-900 transition">
+                            ➕ Programmer un premier cours
+                        </a>
+                    </div>
+                @endif
 
                 {{-- ========================================================================= --}}
                 {{-- CASE 3 : VUE D'ENSEMBLE DE TOUS LES ENSEIGNANTS                          --}}
@@ -821,7 +831,8 @@
                         @foreach ($teachers as $teacher)
                             @php
                                 $teacherSlots = $teacher->schedules;
-                                $hasSlots = $teacherSlots->isNotEmpty();
+                                $teacherTimeSlots = \App\Models\Schedule::extractTimeSlots($teacherSlots);
+                                $hasSlots = $teacherTimeSlots->isNotEmpty();
                             @endphp
 
                             <div
@@ -868,7 +879,7 @@
                                                 </tr>
                                             </thead>
                                             <tbody class="divide-y divide-slate-100 text-xs">
-                                                @foreach ($timeSlots as $slotRange)
+                                                @foreach ($teacherTimeSlots as $slotRange)
                                                     @php
                                                         $isPause = $slotRange['is_pause'] ?? false;
                                                     @endphp
@@ -887,11 +898,11 @@
                                                                     $dayKey,
                                                                     $slotRange,
                                                                 ) {
+                                                                    $sStart = is_string($s->start_time) ? substr($s->start_time, 0, 5) : $s->start_time?->format('H:i');
+                                                                    $sEnd = is_string($s->end_time) ? substr($s->end_time, 0, 5) : $s->end_time?->format('H:i');
                                                                     return $s->day_of_week === $dayKey &&
-                                                                        substr($s->start_time, 0, 5) <
-                                                                            $slotRange['end'] &&
-                                                                        substr($s->end_time, 0, 5) >
-                                                                            $slotRange['start'];
+                                                                        $sStart === $slotRange['start'] &&
+                                                                        $sEnd === $slotRange['end'];
                                                                 });
                                                             @endphp
                                                             <td
@@ -942,6 +953,7 @@
             @elseif ($viewType === 'teacher' && $selectedTeacher)
                 @php
                     $teacherSlots = $selectedTeacher->schedules;
+                    $teacherTimeSlots = \App\Models\Schedule::extractTimeSlots($teacherSlots);
                 @endphp
 
                 <div
@@ -971,6 +983,7 @@
                 </div>
 
                 {{-- ── GRILLE MATRICIELLE ENSEIGNANT : LIGNES = HEURES, COLONNES = JOURS ── --}}
+                @if ($teacherTimeSlots->isNotEmpty())
                 <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-5 space-y-4">
                     <div class="overflow-x-auto rounded-2xl border border-slate-200 shadow-2xs">
                         <table class="w-full text-left border-collapse min-w-[750px]">
@@ -988,7 +1001,7 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-xs">
-                                @foreach ($timeSlots as $slotRange)
+                                @foreach ($teacherTimeSlots as $slotRange)
                                     @php
                                         $isPause = $slotRange['is_pause'] ?? false;
                                     @endphp
@@ -1014,9 +1027,11 @@
                                                     $dayKey,
                                                     $slotRange,
                                                 ) {
+                                                    $sStart = is_string($s->start_time) ? substr($s->start_time, 0, 5) : $s->start_time?->format('H:i');
+                                                    $sEnd = is_string($s->end_time) ? substr($s->end_time, 0, 5) : $s->end_time?->format('H:i');
                                                     return $s->day_of_week === $dayKey &&
-                                                        substr($s->start_time, 0, 5) < $slotRange['end'] &&
-                                                        substr($s->end_time, 0, 5) > $slotRange['start'];
+                                                        $sStart === $slotRange['start'] &&
+                                                        $sEnd === $slotRange['end'];
                                                 });
                                             @endphp
                                             <td
@@ -1086,7 +1101,13 @@
                         </table>
                     </div>
                 </div>
-
+                @else
+                    <div
+                        class="py-12 text-center text-slate-400 bg-white rounded-3xl border border-dashed border-slate-200 p-8 space-y-3">
+                        <div class="text-4xl">👨‍🏫</div>
+                        <p class="text-sm font-bold text-slate-600">Aucun cours programmé pour cet enseignant cette semaine.</p>
+                    </div>
+                @endif
             @endif
 
         </div>

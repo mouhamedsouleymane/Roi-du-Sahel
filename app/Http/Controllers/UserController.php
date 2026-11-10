@@ -19,6 +19,8 @@ class UserController extends Controller
      */
     public function index(Request $request): View
     {
+        abort_unless(auth()->user()?->can('view-users'), 403, 'Accès non autorisé aux utilisateurs.');
+
         $search = $request->query('search');
         $roleFilter = $request->query('role');
 
@@ -50,6 +52,8 @@ class UserController extends Controller
      */
     public function create(): View
     {
+        abort_unless(auth()->user()?->can('create-users'), 403, 'Accès non autorisé.');
+
         $roles = Role::orderBy('name')->get();
 
         return view('users.create', compact('roles'));
@@ -60,6 +64,7 @@ class UserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('create-users'), 403, 'Accès non autorisé.');
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
@@ -87,6 +92,8 @@ class UserController extends Controller
      */
     public function edit(User $user): View
     {
+        abort_unless(auth()->user()?->can('edit-users'), 403, 'Accès non autorisé.');
+
         $user->load('roles');
         $roles = Role::orderBy('name')->get();
 
@@ -98,6 +105,8 @@ class UserController extends Controller
      */
     public function update(Request $request, User $user): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('edit-users'), 403, 'Accès non autorisé.');
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email,'.$user->id],
@@ -132,6 +141,8 @@ class UserController extends Controller
      */
     public function destroy(User $user): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('delete-users'), 403, 'Accès non autorisé.');
+
         if ($user->id === Auth::id()) {
             return redirect()->back()->withErrors(['error' => 'Vous ne pouvez pas supprimer votre propre compte actuellement connecté.']);
         }

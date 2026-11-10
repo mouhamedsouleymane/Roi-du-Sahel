@@ -26,7 +26,7 @@ class PreEnrollmentController extends Controller
             'student_first_name' => 'required|string|max:125',
             'gender' => 'required|in:M,F',
             'birth_date' => 'required|date',
-            'birth_place' => 'required|string|max:125',
+            'birth_place' => 'nullable|string|max:125',
             'blood_group' => 'nullable|string|max:10',
             'previous_school' => 'nullable|string|max:191',
             'medical_notes' => 'nullable|string',
@@ -38,8 +38,8 @@ class PreEnrollmentController extends Controller
 
             // Tuteur Légal
             'guardian_last_name' => 'required|string|max:125',
-            'guardian_first_name' => 'required|string|max:125',
-            'relationship' => 'required|string|max:50',
+            'guardian_first_name' => 'nullable|string|max:125',
+            'relationship' => 'nullable|string|max:50',
             'guardian_profession' => 'nullable|string|max:125',
             'guardian_phone' => 'required|string|max:50',
             'guardian_phone_secondary' => 'nullable|string|max:50',
@@ -59,7 +59,7 @@ class PreEnrollmentController extends Controller
             'student_first_name' => $validated['student_first_name'],
             'student_last_name' => $validated['student_last_name'],
             'birth_date' => $validated['birth_date'],
-            'birth_place' => $validated['birth_place'],
+            'birth_place' => $validated['birth_place'] ?? null,
             'gender' => $validated['gender'],
             'blood_group' => $validated['blood_group'] ?? null,
             'previous_school' => $validated['previous_school'] ?? null,
@@ -67,9 +67,9 @@ class PreEnrollmentController extends Controller
             'requested_cycle' => $validated['requested_cycle'],
             'requested_level' => $validated['requested_level'] ?? null,
             'type' => $validated['type'] ?? 'NOUVEAU',
-            'guardian_first_name' => $validated['guardian_first_name'],
+            'guardian_first_name' => $validated['guardian_first_name'] ?? null,
             'guardian_last_name' => $validated['guardian_last_name'],
-            'relationship' => $validated['relationship'],
+            'relationship' => $validated['relationship'] ?? 'TUTEUR_LEGAL',
             'guardian_profession' => $validated['guardian_profession'] ?? null,
             'guardian_phone' => $validated['guardian_phone'],
             'guardian_phone_secondary' => $validated['guardian_phone_secondary'] ?? null,
@@ -156,11 +156,12 @@ class PreEnrollmentController extends Controller
             ->where('academic_year_id', $activeYear?->id ?? 0)
             ->get();
 
-        // Build fee map per level
+        // Build fee map per level (Règle réinscription : 0 FCFA de frais d'inscription)
+        $isReEnrollment = ($preEnrollment->type === 'REINSCRIPTION');
         $feeMap = [];
         foreach ($levels as $lvl) {
             $inscriptFee = $feeStructures
-                ->where('feeType.code', 'INSCRIPTION')
+                ->where('feeType.code', 'INSCRIPT')
                 ->first(fn ($f) => $f->level_id == $lvl->id || ($f->cycle_id == $lvl->cycle_id && ! $f->level_id));
 
             $tuitionFee = $feeStructures
@@ -175,7 +176,7 @@ class PreEnrollmentController extends Controller
                 'level_name' => $lvl->name,
                 'cycle_id' => $lvl->cycle_id,
                 'cycle_name' => $lvl->cycle?->name,
-                'inscription_amount' => $inscriptFee ? (float) $inscriptFee->amount : $defaultInscript,
+                'inscription_amount' => $isReEnrollment ? 0 : ($inscriptFee ? (float) $inscriptFee->amount : $defaultInscript),
                 'tuition_amount' => $tuitionFee ? (float) $tuitionFee->amount : 0,
             ];
         }

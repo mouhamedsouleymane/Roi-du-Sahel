@@ -437,10 +437,11 @@
                         ['route' => 'students.index',       'icon' => '🎓', 'label' => 'Répertoire Élèves',       'bg' => 'hover:bg-indigo-600 hover:text-white bg-indigo-50 text-indigo-950 border-indigo-200'],
                         ['route' => 'evaluations.index',    'icon' => '📝', 'label' => 'Saisie des Notes',        'bg' => 'hover:bg-emerald-600 hover:text-white bg-emerald-50 text-emerald-950 border-emerald-200'],
                         ['route' => 'attendances.index',    'icon' => '✔️', 'label' => 'Appel de Présence',      'bg' => 'hover:bg-teal-600 hover:text-white bg-teal-50 text-teal-950 border-teal-200'],
+                        ['route' => 'messages.index',       'icon' => '💬', 'label' => 'Messagerie & Annonces',  'bg' => 'hover:bg-purple-950 hover:text-white bg-purple-100 text-purple-950 border-purple-200'],
                     ];
                 @endphp
 
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-3">
                     @foreach ($quickLinks as $link)
                         <a href="{{ route($link['route']) }}"
                            class="flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2.5 p-3.5 rounded-2xl font-bold text-xs transition-all duration-300 transform hover:-translate-y-0.5 hover:shadow-md border shadow-2xs {{ $link['bg'] }} group">

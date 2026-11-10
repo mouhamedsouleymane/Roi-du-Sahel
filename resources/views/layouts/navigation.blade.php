@@ -48,6 +48,9 @@
                     <x-nav-link :href="route('attendances.index')" :active="request()->routeIs('attendances.*')">
                         {{ __('Présences') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('messages.index')" :active="request()->routeIs('messages.*')">
+                        {{ __('Messagerie') }}
+                    </x-nav-link>
                     <x-nav-link :href="route('portal.parent')" :active="request()->routeIs('portal.parent')">
                         {{ __('Espace Parent') }}
                     </x-nav-link>

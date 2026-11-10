@@ -199,7 +199,7 @@
                                         </span>
                                     </td>
 
-                                    <!-- Parent & WhatsApp -->
+                                    <!-- Parent & Téléphone -->
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <div class="font-bold text-slate-900">{{ $item->guardian_first_name }}
                                             {{ $item->guardian_last_name }}</div>
@@ -207,12 +207,6 @@
                                             <a href="tel:{{ $item->guardian_phone }}"
                                                 class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[10px]">
                                                 📞 {{ $item->guardian_phone }}
-                                            </a>
-                                            <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $item->guardian_phone) }}"
-                                                target="_blank"
-                                                class="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded-lg text-[10px] flex items-center gap-0.5">
-                                                <span>💬</span>
-                                                <span>WhatsApp</span>
                                             </a>
                                         </div>
                                     </td>

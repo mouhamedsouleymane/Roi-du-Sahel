@@ -27,6 +27,8 @@ class RoleController extends Controller
      */
     public function index(Request $request): View
     {
+        abort_unless(auth()->user()?->can('view-roles'), 403, 'Accès non autorisé aux rôles.');
+
         $search = $request->query('search');
 
         $roles = Role::withCount(['users', 'permissions'])
@@ -57,12 +59,31 @@ class RoleController extends Controller
      */
     public function create(): View
     {
-        $permissionsByGroup = Permission::orderBy('group')
-            ->orderBy('name')
-            ->get()
-            ->groupBy('group');
+        abort_unless(auth()->user()?->can('create-roles'), 403, 'Accès non autorisé.');
 
-        return view('roles.create', compact('permissionsByGroup'));
+        $catalog = Permission::modulesCatalog();
+        $crudActions = Permission::crudActions();
+        $allPermissions = Permission::orderBy('name')->get();
+        $permissionsByName = $allPermissions->keyBy('name');
+
+        // Identifier les permissions supplémentaires (ex: alias rétro-compatibles)
+        $standardNames = [];
+        foreach ($catalog as $group) {
+            foreach ($group['modules'] as $modSlug => $mod) {
+                foreach (array_keys($crudActions) as $act) {
+                    $standardNames[] = "{$act}-{$modSlug}";
+                }
+            }
+        }
+        $extraPermissionsByGroup = $allPermissions->whereNotIn('name', $standardNames)->groupBy('group');
+
+        return view('roles.create', compact(
+            'catalog',
+            'crudActions',
+            'permissionsByName',
+            'extraPermissionsByGroup',
+            'allPermissions'
+        ));
     }
 
     /**
@@ -70,6 +91,8 @@ class RoleController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('create-roles'), 403, 'Accès non autorisé.');
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:125', 'unique:roles,name'],
             'display_name' => ['required', 'string', 'max:191'],
@@ -98,16 +121,36 @@ class RoleController extends Controller
      */
     public function edit(Role $role): View
     {
+        abort_unless(auth()->user()?->can('edit-roles'), 403, 'Accès non autorisé.');
+
         $role->load('permissions');
 
-        $permissionsByGroup = Permission::orderBy('group')
-            ->orderBy('name')
-            ->get()
-            ->groupBy('group');
+        $catalog = Permission::modulesCatalog();
+        $crudActions = Permission::crudActions();
+        $allPermissions = Permission::orderBy('name')->get();
+        $permissionsByName = $allPermissions->keyBy('name');
+
+        $standardNames = [];
+        foreach ($catalog as $group) {
+            foreach ($group['modules'] as $modSlug => $mod) {
+                foreach (array_keys($crudActions) as $act) {
+                    $standardNames[] = "{$act}-{$modSlug}";
+                }
+            }
+        }
+        $extraPermissionsByGroup = $allPermissions->whereNotIn('name', $standardNames)->groupBy('group');
 
         $isProtected = in_array($role->name, self::PROTECTED_ROLES, true);
 
-        return view('roles.edit', compact('role', 'permissionsByGroup', 'isProtected'));
+        return view('roles.edit', compact(
+            'role',
+            'catalog',
+            'crudActions',
+            'permissionsByName',
+            'extraPermissionsByGroup',
+            'allPermissions',
+            'isProtected'
+        ));
     }
 
     /**
@@ -115,6 +158,8 @@ class RoleController extends Controller
      */
     public function update(Request $request, Role $role): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('edit-roles'), 403, 'Accès non autorisé.');
+
         $isProtected = in_array($role->name, self::PROTECTED_ROLES, true);
 
         $rules = [
@@ -159,6 +204,7 @@ class RoleController extends Controller
      */
     public function destroy(Role $role): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('delete-roles'), 403, 'Accès non autorisé.');
         if (in_array($role->name, self::PROTECTED_ROLES, true)) {
             return redirect()->back()->withErrors([
                 'error' => "Le rôle système « {$role->name} » est protégé et ne peut pas être supprimé.",

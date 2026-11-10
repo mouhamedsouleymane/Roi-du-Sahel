@@ -1,22 +1,22 @@
 <?php
 
-use App\Console\Commands\SendWhatsAppPaymentReminders;
+use App\Console\Commands\SendInternalPaymentReminders;
 use Illuminate\Support\Facades\Schedule;
 
 /*
 |--------------------------------------------------------------------------
-| Console Routes & Task Scheduler
+| Console Routes & Task Scheduler (Automatisation Interne Web & Mobile)
 |--------------------------------------------------------------------------
 */
 
-// Planification automatique des rappels d'impayés de scolarité
-Schedule::command(SendWhatsAppPaymentReminders::class)
+// Planification automatique hebdomadaire des rappels d'impayés de scolarité (chaque Lundi à 08h00)
+Schedule::command(SendInternalPaymentReminders::class)
     ->weeklyOn(1, '08:00')
-    ->name('whatsapp-weekly-payment-reminders')
+    ->name('internal-weekly-payment-reminders')
     ->withoutOverlapping();
 
 // Planification automatique de fin de mois (le 28 du mois à 09h00)
-Schedule::command(SendWhatsAppPaymentReminders::class, ['--days=2'])
+Schedule::command(SendInternalPaymentReminders::class, ['--days=2'])
     ->monthlyOn(28, '09:00')
-    ->name('whatsapp-monthly-end-reminders')
+    ->name('internal-monthly-end-reminders')
     ->withoutOverlapping();

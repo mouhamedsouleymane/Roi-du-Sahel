@@ -65,5 +65,8 @@
         {{-- PWA : bannière de proposition d’installation --}}
         @include('layouts.partials.pwa-install-banner')
 
+        <!-- Global Toast Notifications -->
+        <x-toast-notification />
+
     </body>
 </html>

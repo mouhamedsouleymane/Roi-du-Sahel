@@ -243,10 +243,9 @@
                                     <span
                                         class="font-mono font-extrabold text-slate-900 text-sm">{{ $preEnrollment->guardian_phone }}</span>
                                     @if ($preEnrollment->guardian_phone)
-                                        <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $preEnrollment->guardian_phone) }}"
-                                            target="_blank"
-                                            class="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-black rounded-lg text-[10px] flex items-center gap-0.5 transition">
-                                            💬 WhatsApp
+                                        <a href="tel:{{ $preEnrollment->guardian_phone }}"
+                                            class="px-2 py-0.5 bg-purple-100 hover:bg-purple-200 text-purple-900 font-black rounded-lg text-[10px] flex items-center gap-0.5 transition">
+                                            📞 Appeler
                                         </a>
                                     @endif
                                 </div>
@@ -442,9 +441,15 @@
                                 <div
                                     class="p-3.5 bg-purple-50 rounded-2xl border border-purple-100 space-y-1.5 text-xs font-bold text-purple-950">
                                     <div class="flex items-center justify-between">
-                                        <span class="text-slate-600">Frais d'inscription obligatoires :</span>
-                                        <span class="text-sm font-black text-purple-950"
-                                            x-text="Number(currentFees.inscription_amount).toLocaleString('fr-FR') + ' F'"></span>
+                                        <span class="text-slate-600">Frais d'inscription :</span>
+                                        @if($preEnrollment->type === 'REINSCRIPTION')
+                                            <span class="text-sm font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-lg">
+                                                0 FCFA (Gratuit - Réinscription)
+                                            </span>
+                                        @else
+                                            <span class="text-sm font-black text-purple-950"
+                                                x-text="Number(currentFees.inscription_amount).toLocaleString('fr-FR') + ' F'"></span>
+                                        @endif
                                     </div>
                                     <div class="flex items-center justify-between text-[11px] text-slate-500">
                                         <span>Scolarité annuelle indicative :</span>
@@ -457,9 +462,9 @@
                                 <div>
                                     <label
                                         class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Mode de Règlement *
+                                        Mode de Règlement
                                     </label>
-                                    <select name="payment_method" x-model="paymentMethod" required
+                                    <select name="payment_method" x-model="paymentMethod"
                                         class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                                         <option value="ESPECES">💵 Espèces</option>
                                         <option value="MOBILE_MONEY">📱 Mobile Money (Airtel / Moov / Zamani)</option>
@@ -472,10 +477,11 @@
                                 <div>
                                     <label
                                         class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Montant Versé à l'Inscription (FCFA)
+                                        Montant Versé à l'Inscription (FCFA) <span class="text-[10px] font-normal text-slate-500">(Optionnel)</span>
                                     </label>
                                     <input type="number" name="amount_paid" x-model="amountPaid" min="0"
-                                        step="500" required
+                                        step="500"
+                                        placeholder="0 si aucun versement immédiat"
                                         class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                     <span class="text-[10px] text-slate-400 font-semibold mt-1 block">
                                         💡 Tout surplus sera automatiquement crédité sur la 1ère tranche de scolarité.

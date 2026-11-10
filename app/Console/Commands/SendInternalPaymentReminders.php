@@ -2,58 +2,56 @@
 
 namespace App\Console\Commands;
 
-use App\Services\WhatsAppService;
+use App\Services\InternalMessagingService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-class SendWhatsAppPaymentReminders extends Command
+class SendInternalPaymentReminders extends Command
 {
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'whatsapp:send-payment-reminders {--days=3 : Nombre de jours avant ou après échéance} {--type=all : Type de facture (all, scolarite, inscription)}';
+    protected $signature = 'messages:send-payment-reminders {--days=3 : Nombre de jours avant ou après échéance} {--type=all : Type de facture (all, scolarite, inscription)}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Envoie des rappels WhatsApp automatiques aux parents ayant des factures impayées ou arrivant à échéance';
+    protected $description = 'Envoie des rappels automatiques dans la messagerie interne (Web & Mobile) aux parents ayant des factures impayées ou partielles';
 
-    public function handle(WhatsAppService $whatsapp): int
+    public function handle(InternalMessagingService $messaging): int
     {
-        $this->info("🚀 Démarrage de l'envoi des rappels WhatsApp de paiement...");
+        $this->info("🚀 Démarrage de l'envoi automatique des rappels de scolarité dans la messagerie interne...");
 
-        // Vérification de la présence des tables nécessaires
-        if (! Schema::hasTable('invoices') || ! Schema::hasTable('guardians')) {
-            $this->warn('⚠️ Les tables nécessaires (invoices / guardians) ne sont pas encore présentes ou configurées.');
+        if (! Schema::hasTable('invoices') || ! Schema::hasTable('guardians') || ! Schema::hasTable('school_messages')) {
+            $this->warn('⚠️ Les tables nécessaires (invoices / guardians / school_messages) ne sont pas encore présentes.');
 
             return Command::SUCCESS;
         }
 
-        // Récupérer les factures impayées ou partielles avec le contact du tuteur principal
         $unpaidInvoices = DB::table('invoices')
             ->join('students', 'invoices.student_id', '=', 'students.id')
             ->join('fee_types', 'invoices.fee_type_id', '=', 'fee_types.id')
             ->join('student_guardian', 'students.id', '=', 'student_guardian.student_id')
             ->join('guardians', 'student_guardian.guardian_id', '=', 'guardians.id')
             ->whereIn('invoices.status', ['IMPAYEE', 'PARTIELLE'])
-            ->where('student_guardian.is_primary_contact', true)
-            ->whereNotNull('guardians.phone_primary')
             ->whereRaw('(invoices.amount_due - invoices.amount_paid) > 0')
             ->select(
-                'invoices.id',
+                'invoices.id as invoice_id',
                 'invoices.invoice_number',
                 'invoices.amount_due',
                 'invoices.amount_paid',
                 'invoices.due_date',
                 'fee_types.name as fee_type_name',
+                'students.id as student_id',
                 'students.first_name as student_first_name',
                 'students.last_name as student_last_name',
-                'guardians.phone_primary as guardian_phone'
+                'guardians.id as guardian_id',
+                'guardians.user_id as guardian_user_id'
             )
             ->get();
 
@@ -64,21 +62,21 @@ class SendWhatsAppPaymentReminders extends Command
             $dueDate = $inv->due_date ? date('d/m/Y', strtotime($inv->due_date)) : 'Échéance en cours';
             $title = "Facture {$inv->invoice_number} ({$inv->fee_type_name})";
 
-            $this->line("Envoi du rappel à {$inv->guardian_phone} pour {$studentName} ({$remaining} FCFA restant)...");
-
-            $whatsapp->sendPaymentReminder(
-                parentPhone: $inv->guardian_phone,
+            $messaging->sendPaymentReminder(
+                guardianId: (int) $inv->guardian_id,
+                recipientUserId: $inv->guardian_user_id ? (int) $inv->guardian_user_id : null,
+                studentId: (int) $inv->student_id,
                 studentName: $studentName,
                 invoiceTitle: $title,
-                amountDue: $remaining,
-                dueDate: $dueDate
+                amountRemaining: $remaining,
+                dueDate: $dueDate,
+                invoiceId: (int) $inv->invoice_id
             );
 
             $count++;
-            usleep(100000); // 100ms de pause
         }
 
-        $this->info("✅ {$count} rappels de paiement envoyés avec succès.");
+        $this->info("✅ {$count} rappel(s) de paiement enregistrés dans la messagerie interne (synchronisés sur Web & Mobile).");
 
         return Command::SUCCESS;
     }

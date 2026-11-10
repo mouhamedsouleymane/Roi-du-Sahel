@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AcademicYear;
 use App\Models\Cycle;
+use App\Models\FeeStructure;
 use App\Models\FeeType;
 use App\Models\Level;
 use App\Models\PreEnrollment;
@@ -221,5 +222,108 @@ class PreEnrollmentTest extends TestCase
         $response->assertRedirect();
         $preEnrollment->refresh();
         $this->assertSame('REJETEE', $preEnrollment->status);
+    }
+
+    public function test_public_pre_enrollment_succeeds_without_optional_fields(): void
+    {
+        AcademicYear::create([
+            'name' => '2025-2026',
+            'start_date' => '2025-09-15',
+            'end_date' => '2026-06-30',
+            'is_active' => true,
+        ]);
+
+        $response = $this->post(route('pre-enrollment.store'), [
+            'student_last_name' => 'Djibo',
+            'student_first_name' => 'Fati',
+            'gender' => 'F',
+            'birth_date' => '2016-02-18',
+            'guardian_last_name' => 'Djibo',
+            'guardian_phone' => '+227 97 11 22 33',
+            'requested_cycle' => 'Primaire',
+            'type' => 'REINSCRIPTION',
+        ]);
+
+        $response->assertRedirect(url('/#preinscription'));
+        $response->assertSessionHas('preinscription_success');
+
+        $this->assertDatabaseHas('pre_enrollments', [
+            'student_last_name' => 'Djibo',
+            'student_first_name' => 'Fati',
+            'birth_place' => null,
+            'guardian_first_name' => null,
+            'relationship' => 'TUTEUR_LEGAL',
+            'type' => 'REINSCRIPTION',
+        ]);
+    }
+
+    public function test_pre_enrollment_re_enrollment_conversion_charges_zero_inscription(): void
+    {
+        $user = User::factory()->create();
+
+        $year = AcademicYear::create([
+            'name' => '2025-2026',
+            'start_date' => '2025-09-15',
+            'end_date' => '2026-06-30',
+            'is_active' => true,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège']);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => '6EME', 'name' => 'Sixième']);
+        $class = SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $level->id, 'name' => '6ème A', 'capacity' => 40]);
+
+        $inscriptFee = FeeType::create(['code' => 'INSCRIPT', 'name' => "Frais d'inscription", 'is_recurring' => false]);
+        $scolariteFee = FeeType::create(['code' => 'SCOLARITE', 'name' => 'Frais de scolarité', 'is_recurring' => true]);
+
+        FeeStructure::create([
+            'fee_type_id' => $inscriptFee->id,
+            'academic_year_id' => $year->id,
+            'cycle_id' => $cycle->id,
+            'amount' => 30000,
+        ]);
+
+        FeeStructure::create([
+            'fee_type_id' => $scolariteFee->id,
+            'academic_year_id' => $year->id,
+            'cycle_id' => $cycle->id,
+            'amount' => 100000,
+        ]);
+
+        $preEnrollment = PreEnrollment::create([
+            'reference' => 'PRE-2025-0010',
+            'student_last_name' => 'Kountche',
+            'student_first_name' => 'Seyni',
+            'gender' => 'M',
+            'birth_date' => '2012-07-01',
+            'guardian_last_name' => 'Kountche',
+            'guardian_phone' => '+227 90 00 11 22',
+            'requested_cycle' => 'Collège',
+            'type' => 'REINSCRIPTION',
+            'status' => 'EN_ATTENTE',
+        ]);
+
+        // Convert without immediate payment
+        $response = $this->actingAs($user)->post(route('pre-enrollments.convert', $preEnrollment), [
+            'class_id' => $class->id,
+            'payment_method' => 'ESPECES',
+            'amount_paid' => 0,
+        ]);
+
+        $preEnrollment->refresh();
+        $this->assertSame('VALIDEE', $preEnrollment->status);
+        $this->assertNotNull($preEnrollment->converted_enrollment_id);
+
+        // There should be NO inscription invoice created
+        $this->assertDatabaseMissing('invoices', [
+            'enrollment_id' => $preEnrollment->converted_enrollment_id,
+            'fee_type_id' => $inscriptFee->id,
+        ]);
+
+        // Tuition Tranches are created
+        $this->assertDatabaseHas('invoices', [
+            'enrollment_id' => $preEnrollment->converted_enrollment_id,
+            'fee_type_id' => FeeType::where('code', 'SCOLARITE_T1')->first()->id,
+            'status' => 'IMPAYEE',
+        ]);
     }
 }

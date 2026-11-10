@@ -79,7 +79,6 @@ class AttendanceController extends Controller
 
         $selectedClassId = $request->query('class_id');
         $date = $request->query('date', date('Y-m-d'));
-        $session = $request->query('session', 'MATIN');
         $subjectId = $request->query('subject_id');
 
         $subjects = Subject::orderBy('name')->get();
@@ -93,10 +92,10 @@ class AttendanceController extends Controller
 
                 // Par défaut on prend la première classe et la première matière de l'enseignant si rien n'est spécifié
                 if (! $selectedClassId && $teacherAssignments['classes']->isNotEmpty()) {
-                    $selectedClassId = $teacherAssignments['classes']->first();
+                    $selectedClassId = $teacherAssignments['classes']->first()?->id;
                 }
                 if (! $subjectId && $teacherAssignments['subjects']->isNotEmpty()) {
-                    $subjectId = $teacherAssignments['subjects']->first();
+                    $subjectId = $teacherAssignments['subjects']->first()?->id;
                 }
             }
         }
@@ -111,10 +110,9 @@ class AttendanceController extends Controller
                     ->where('academic_year_id', $activeYear?->id ?? 0)
                     ->where('status', 'VALIDE');
             })
-                ->with(['attendances' => function ($q) use ($selectedClassId, $date, $session, $subjectId) {
+                ->with(['attendances' => function ($q) use ($selectedClassId, $date, $subjectId) {
                     $q->where('class_id', $selectedClassId)
                         ->whereDate('attendance_date', $date)
-                        ->where('session', $session)
                         ->when($subjectId, fn ($sq) => $sq->where('subject_id', $subjectId));
                 }])
                 ->orderBy('last_name')
@@ -127,7 +125,6 @@ class AttendanceController extends Controller
             'selectedClass',
             'selectedClassId',
             'date',
-            'session',
             'subjectId',
             'subjects',
             'students',
@@ -307,6 +304,10 @@ class AttendanceController extends Controller
                 'date' => $validated['attendance_date'],
                 'subject_id' => $validated['subject_id'] ?? null,
             ])->withErrors(['error' => "Impossible d'enregistrer la présence : la période « {$closedPeriod->name} » est clôturée."]);
+        }
+
+        if (empty($validated['teacher_id']) && $this->isTeacher()) {
+            $validated['teacher_id'] = auth()->user()?->teacher?->id;
         }
 
         $result = $this->persistSheet($validated, $activeYear);

@@ -14,6 +14,8 @@ class SchoolSettingController extends Controller
      */
     public function index(): View
     {
+        abort_unless(auth()->user()?->can('view-settings') || auth()->user()?->can('manage-settings'), 403, 'Accès non autorisé aux paramètres.');
+
         $settings = SchoolSetting::all()->groupBy('group');
 
         return view('settings.index', compact('settings'));
@@ -24,6 +26,7 @@ class SchoolSettingController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
+        abort_unless(auth()->user()?->can('edit-settings') || auth()->user()?->can('manage-settings'), 403, 'Accès non autorisé.');
         $validated = $request->validate([
             'settings' => 'required|array',
             'settings.*' => 'nullable|string',

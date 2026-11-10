@@ -8,6 +8,7 @@ use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GuardianController;
+use App\Http\Controllers\InternalMessageController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LevelController;
 use App\Http\Controllers\ParentPortalController;
@@ -26,10 +27,8 @@ use App\Http\Controllers\StudentPortalController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\TeacherAssignmentController;
 use App\Http\Controllers\TeacherController;
-use App\Http\Controllers\TimeSlotController;
+use App\Http\Controllers\TeacherPortalController;
 use App\Http\Controllers\UserController;
-use App\Http\Controllers\WhatsAppBroadcastController;
-use App\Http\Controllers\WhatsAppWebhookController;
 use App\Models\Cycle;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
@@ -66,12 +65,6 @@ Route::get('/', function () {
 
 // Soumission de demande de pré-inscription en ligne depuis le site web public
 Route::post('/pre-inscription', [PreEnrollmentController::class, 'store'])->name('pre-enrollment.store');
-
-// ─────────────────────────────────────────────
-// WhatsApp Webhook & Chatbot Meta (Public)
-// ─────────────────────────────────────────────
-Route::get('/whatsapp/webhook', [WhatsAppWebhookController::class, 'verify'])->name('whatsapp.webhook.verify');
-Route::post('/whatsapp/webhook', [WhatsAppWebhookController::class, 'handle'])->name('whatsapp.webhook.handle');
 
 /*
 |--------------------------------------------------------------------------
@@ -174,6 +167,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/guardians/{guardian}', [GuardianController::class, 'show'])->name('guardians.show');
     Route::get('/guardians/{guardian}/edit', [GuardianController::class, 'edit'])->name('guardians.edit');
     Route::match(['PUT', 'PATCH'], '/guardians/{guardian}', [GuardianController::class, 'update'])->name('guardians.update');
+    Route::post('/guardians/{guardian}/create-account', [GuardianController::class, 'createAccount'])->name('guardians.create-account');
 
     // Inscriptions & Réinscriptions
     Route::get('/enrollments', [EnrollmentController::class, 'index'])->name('enrollments.index');
@@ -219,15 +213,6 @@ Route::middleware(['auth'])->group(function () {
     Route::match(['PUT', 'PATCH'], '/schedules/{schedule}', [ScheduleController::class, 'update'])->name('schedules.update');
     Route::post('/schedules/{schedule}/duplicate', [ScheduleController::class, 'duplicate'])->name('schedules.duplicate');
     Route::delete('/schedules/{schedule}', [ScheduleController::class, 'destroy'])->name('schedules.destroy');
-
-    // Plages Horaires (CRUD Complet & Dynamique)
-    Route::get('/time-slots', [TimeSlotController::class, 'index'])->name('time-slots.index');
-    Route::get('/time-slots/create', [TimeSlotController::class, 'create'])->name('time-slots.create');
-    Route::post('/time-slots', [TimeSlotController::class, 'store'])->name('time-slots.store');
-    Route::get('/time-slots/{timeSlot}/edit', [TimeSlotController::class, 'edit'])->name('time-slots.edit');
-    Route::match(['PUT', 'PATCH'], '/time-slots/{timeSlot}', [TimeSlotController::class, 'update'])->name('time-slots.update');
-    Route::post('/time-slots/{timeSlot}/toggle-status', [TimeSlotController::class, 'toggleStatus'])->name('time-slots.toggle-status');
-    Route::delete('/time-slots/{timeSlot}', [TimeSlotController::class, 'destroy'])->name('time-slots.destroy');
 
     // Évaluations & Saisie de Notes
     Route::get('/evaluations', [EvaluationController::class, 'index'])->name('evaluations.index');
@@ -296,13 +281,16 @@ Route::middleware(['auth'])->group(function () {
     Route::match(['PUT', 'PATCH'], '/attendances', [AttendanceController::class, 'update'])->name('attendances.update');
     Route::delete('/attendances', [AttendanceController::class, 'destroy'])->name('attendances.destroy');
 
-    // Communication Institutionnelle WhatsApp
-    Route::post('/whatsapp/announcements/send', [WhatsAppBroadcastController::class, 'sendAnnouncement'])
-        ->name('whatsapp.announcements.send');
+    // Messagerie Interne & Annonces Institutionnelles (Web <-> Mobile)
+    Route::get('/messages', [InternalMessageController::class, 'index'])->name('messages.index');
+    Route::post('/messages', [InternalMessageController::class, 'store'])->name('messages.store');
+    Route::post('/messages/broadcast', [InternalMessageController::class, 'broadcast'])->name('messages.broadcast');
+    Route::patch('/messages/{message}/read', [InternalMessageController::class, 'markRead'])->name('messages.read');
 
-    // Portails Parents & Élèves
+    // Portails Parents, Élèves & Enseignants
     Route::get('/parent-portal', [ParentPortalController::class, 'index'])->name('portal.parent');
     Route::get('/student-portal', [StudentPortalController::class, 'index'])->name('portal.student');
+    Route::get('/teacher-portal', [TeacherPortalController::class, 'index'])->name('portal.teacher');
 });
 
 require __DIR__.'/auth.php';

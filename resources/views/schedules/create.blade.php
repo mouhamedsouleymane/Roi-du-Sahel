@@ -394,8 +394,8 @@
                         </div>
                     </template>
 
-                    {{-- ── 3. PARAMÈTRES HORAIRES ET SALLE ── --}}
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
+                    {{-- ── 3. PARAMÈTRES HORAIRES ── --}}
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
                         <div>
                             <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">
                                 Jour <span class="text-rose-500">*</span>
@@ -423,15 +423,6 @@
                                 Heure Fin <span class="text-rose-500">*</span>
                             </label>
                             <input type="time" name="end_time" x-model="endTime" required
-                                class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">
-                                Salle / Lieu
-                            </label>
-                            <input type="text" name="room_number" value="{{ old('room_number') }}"
-                                placeholder="Ex: Salle 104, Labo..."
                                 class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                         </div>
                     </div>

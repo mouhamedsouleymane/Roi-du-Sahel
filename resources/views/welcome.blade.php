@@ -540,9 +540,9 @@
                             <div class="md:col-span-2">
                                 <label
                                     class="block text-xs font-black text-amber-300 uppercase tracking-wider mb-2">LIEU
-                                    DE NAISSANCE *</label>
-                                <input type="text" name="birth_place" required placeholder="ex: Niamey, Commune 1"
-                                    value="{{ old('birth_place', 'Niamey') }}"
+                                    DE NAISSANCE (Optionnel)</label>
+                                <input type="text" name="birth_place" placeholder="ex: Niamey, Commune 1"
+                                    value="{{ old('birth_place') }}"
                                     class="w-full text-sm font-bold bg-slate-900 border-2 border-purple-700 text-white rounded-2xl focus:ring-amber-400 focus:border-amber-400 placeholder-purple-400/60 px-4 py-3" />
                                 @error('birth_place')
                                     <span class="text-xs text-red-400 mt-1 block font-bold">{{ $message }}</span>
@@ -605,8 +605,8 @@
                             <div>
                                 <label
                                     class="block text-xs font-black text-amber-300 uppercase tracking-wider mb-2">PRÉNOM(S)
-                                    DU TUTEUR *</label>
-                                <input type="text" name="guardian_first_name" required placeholder="ex: Moussa"
+                                    DU TUTEUR (Optionnel)</label>
+                                <input type="text" name="guardian_first_name" placeholder="ex: Moussa"
                                     value="{{ old('guardian_first_name') }}"
                                     class="w-full text-sm font-bold bg-slate-900 border-2 border-purple-700 text-white rounded-2xl focus:ring-amber-400 focus:border-amber-400 placeholder-purple-400/60 px-4 py-3" />
                                 @error('guardian_first_name')
@@ -616,9 +616,10 @@
                             <div>
                                 <label
                                     class="block text-xs font-black text-amber-300 uppercase tracking-wider mb-2">LIEN
-                                    DE PARENTÉ *</label>
-                                <select name="relationship" required
+                                    DE PARENTÉ (Optionnel)</label>
+                                <select name="relationship"
                                     class="w-full text-sm font-bold bg-slate-900 border-2 border-purple-700 text-white rounded-2xl focus:ring-amber-400 focus:border-amber-400 px-4 py-3">
+                                    <option value="" class="bg-slate-900 text-white">-- Non spécifié --</option>
                                     <option value="PERE" {{ old('relationship') === 'PERE' ? 'selected' : '' }}
                                         class="bg-slate-900 text-white">Père</option>
                                     <option value="MERE" {{ old('relationship') === 'MERE' ? 'selected' : '' }}

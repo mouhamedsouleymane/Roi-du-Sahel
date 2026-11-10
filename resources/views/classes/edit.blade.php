@@ -46,23 +46,14 @@
                         @error('name') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                                Capacité d'élèves
-                            </label>
-                            <input type="number" name="capacity" min="1" max="100"
-                                   value="{{ old('capacity', $schoolClass->capacity ?? 40) }}"
-                                   class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                            @error('capacity') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <div>
-                            <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                                Numéro / Salle
-                            </label>
-                            <input type="text" name="room_number" value="{{ old('room_number', $schoolClass->room_number) }}"
-                                   class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                        </div>
+                    <div>
+                        <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                            Capacité d'élèves
+                        </label>
+                        <input type="number" name="capacity" min="1" max="100"
+                               value="{{ old('capacity', $schoolClass->capacity ?? 40) }}"
+                               class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
+                        @error('capacity') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <div>

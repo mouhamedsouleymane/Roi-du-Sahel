@@ -94,8 +94,8 @@
                             </div>
 
                             <div class="md:col-span-2">
-                                <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lieu de Naissance *</label>
-                                <input type="text" name="birth_place" required value="{{ old('birth_place', $student->birth_place) }}"
+                                <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lieu de Naissance (Optionnel)</label>
+                                <input type="text" name="birth_place" value="{{ old('birth_place', $student->birth_place) }}"
                                        placeholder="ex: Niamey, Commune 1"
                                        class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('birth_place') <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span> @enderror

@@ -91,7 +91,14 @@
                 </div>
 
                 <!-- User Profile Top Dropdown & Brand Tag -->
-                <div class="flex items-center gap-4">
+                <div class="flex items-center gap-3">
+                    <a href="{{ route('messages.index') }}"
+                        class="px-2.5 py-1 bg-white/80 hover:bg-white text-purple-950 border border-purple-900/20 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1.5"
+                        title="Messagerie & Annonces">
+                        <span>💬</span>
+                        <span class="hidden md:inline">Messagerie</span>
+                    </a>
+
                     <a href="{{ route('home') }}" target="_blank"
                         class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-950 border border-amber-300/60 rounded-full text-xs font-black hover:bg-amber-100 transition">
                         🌐 Site Web / Vitrine
@@ -150,6 +157,9 @@
 
     <!-- Global Confirmation Modal -->
     <x-confirm-modal />
+
+    <!-- Global Toast Notifications (Succès, Erreur, Avertissement, Info) -->
+    <x-toast-notification />
 
     {{-- PWA : bannière de proposition d’installation --}}
     @include('layouts.partials.pwa-install-banner')

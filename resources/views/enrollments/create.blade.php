@@ -33,6 +33,7 @@
                 selectedCycleId: '{{ old('cycle_id', '') }}',
                 selectedLevelId: '{{ old('level_id', '') }}',
                 selectedClassId: '{{ old('class_id', $preselectedClassId ?? '') }}',
+                selectedType: '{{ old('type', 'NOUVEAU') }}',
             
                 amountPaid: '{{ old('amount_paid', '') }}',
                 minInscriptionFee: 0,
@@ -81,6 +82,10 @@
                 onClassChange() {
                     this.updateFees(false);
                 },
+
+                onTypeChange() {
+                    this.updateFees(true);
+                },
             
                 updateFees(autoFill = true) {
                     let inscript = 0;
@@ -113,15 +118,18 @@
                     if (!t1 && this.feeMap.global) {
                         t1 = this.feeMap.global.t1 ?? 0;
                     }
+
+                    // RÈGLE ÉTABLISSEMENT : Si c'est une réinscription d'ancien élève, pas de frais d'inscription (0 FCFA)
+                    if (this.selectedType === 'REINSCRIPTION') {
+                        inscript = 0;
+                    }
             
                     this.minInscriptionFee = inscript;
                     this.scolariteAnnuelle = scol;
                     this.tranche1Fee = t1;
             
                     if (autoFill || !this.amountPaid || this.amountPaid === '0' || this.amountPaid === '30000') {
-                        if (inscript > 0) {
-                            this.amountPaid = inscript;
-                        }
+                        this.amountPaid = inscript > 0 ? inscript : '';
                     }
                 },
             
@@ -199,9 +207,9 @@
                             <div class="md:col-span-2">
                                 <label for="birth_place"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lieu
-                                    de Naissance *</label>
-                                <input type="text" id="birth_place" name="birth_place" required
-                                    value="{{ old('birth_place', 'Niamey') }}" placeholder="ex: Niamey, Commune 1"
+                                    de Naissance (Optionnel)</label>
+                                <input type="text" id="birth_place" name="birth_place"
+                                    value="{{ old('birth_place') }}" placeholder="ex: Niamey, Commune 1"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('birth_place')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -211,7 +219,7 @@
                             <div>
                                 <label for="blood_group"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Groupe
-                                    Sanguin</label>
+                                    Sanguin (Optionnel)</label>
                                 <select id="blood_group" name="blood_group"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                                     <option value="">-- Non renseigné --</option>
@@ -226,7 +234,7 @@
                             <div>
                                 <label for="previous_school"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">École
-                                    de provenance</label>
+                                    de provenance (Optionnel)</label>
                                 <input type="text" id="previous_school" name="previous_school"
                                     value="{{ old('previous_school') }}" placeholder="ex: CSP Les Champions"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
@@ -268,8 +276,8 @@
                             <div>
                                 <label for="guardian_first_name"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Prénom(s)
-                                    du Tuteur *</label>
-                                <input type="text" id="guardian_first_name" name="guardian_first_name" required
+                                    du Tuteur (Optionnel)</label>
+                                <input type="text" id="guardian_first_name" name="guardian_first_name"
                                     value="{{ old('guardian_first_name') }}" placeholder="ex: Moussa"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('guardian_first_name')
@@ -280,15 +288,15 @@
                             <div>
                                 <label for="relationship"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lien
-                                    de Parenté *</label>
-                                <select id="relationship" name="relationship" required
+                                    de Parenté (Optionnel)</label>
+                                <select id="relationship" name="relationship"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
+                                    <option value="TUTEUR_LEGAL"
+                                        {{ old('relationship', 'TUTEUR_LEGAL') === 'TUTEUR_LEGAL' ? 'selected' : '' }}>Tuteur Légal
+                                    </option>
                                     <option value="PERE" {{ old('relationship') === 'PERE' ? 'selected' : '' }}>Père
                                     </option>
                                     <option value="MERE" {{ old('relationship') === 'MERE' ? 'selected' : '' }}>Mère
-                                    </option>
-                                    <option value="TUTEUR_LEGAL"
-                                        {{ old('relationship') === 'TUTEUR_LEGAL' ? 'selected' : '' }}>Tuteur Légal
                                     </option>
                                     <option value="ONCLE" {{ old('relationship') === 'ONCLE' ? 'selected' : '' }}>
                                         Oncle / Tante</option>
@@ -310,7 +318,7 @@
                             <div>
                                 <label for="phone_primary"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Téléphone
-                                    Principal (WhatsApp) *</label>
+                                    Principal (Portail Parent) *</label>
                                 <input type="text" id="phone_primary" name="phone_primary" required
                                     value="{{ old('phone_primary') }}" placeholder="+227 90 12 34 56"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
@@ -427,11 +435,12 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Type
                                     d'Inscription *</label>
                                 <select id="type" name="type" required
+                                    x-model="selectedType" @change="onTypeChange()"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                                     <option value="NOUVEAU" {{ old('type') === 'NOUVEAU' ? 'selected' : '' }}>Nouvelle
                                         Inscription</option>
                                     <option value="REINSCRIPTION"
-                                        {{ old('type') === 'REINSCRIPTION' ? 'selected' : '' }}>Réinscription</option>
+                                        {{ old('type') === 'REINSCRIPTION' ? 'selected' : '' }}>Réinscription (0 FCFA Frais)</option>
                                     <option value="TRANSFERT" {{ old('type') === 'TRANSFERT' ? 'selected' : '' }}>
                                         Transfert Entrant</option>
                                 </select>
@@ -471,8 +480,13 @@
                                 <span
                                     class="px-3 py-1 bg-purple-950 text-amber-300 font-black text-xs rounded-full shadow-xs flex items-center gap-1.5">
                                     <span>Tarif Inscription :</span>
-                                    <span
-                                        x-text="minInscriptionFee ? Number(minInscriptionFee).toLocaleString('fr-FR') + ' F' : 'Choisir un niveau'"></span>
+                                    <template x-if="selectedType === 'REINSCRIPTION'">
+                                        <span class="text-emerald-300 font-extrabold">0 F (Gratuit)</span>
+                                    </template>
+                                    <template x-if="selectedType !== 'REINSCRIPTION'">
+                                        <span
+                                            x-text="minInscriptionFee ? Number(minInscriptionFee).toLocaleString('fr-FR') + ' F' : 'Choisir un niveau'"></span>
+                                    </template>
                                 </span>
                             </div>
                         </div>
@@ -484,8 +498,13 @@
                                 <div class="p-2.5 bg-amber-50/60 rounded-xl border border-amber-200/60">
                                     <span class="text-[10px] font-black uppercase text-amber-800 block">Frais
                                         d'Inscription Dûs</span>
-                                    <span class="text-base font-black text-purple-950"
-                                        x-text="Number(minInscriptionFee).toLocaleString('fr-FR') + ' FCFA'"></span>
+                                    <template x-if="selectedType === 'REINSCRIPTION'">
+                                        <span class="text-base font-black text-emerald-700">0 FCFA <span class="text-xs font-semibold text-emerald-600">(Gratuit - Ancien élève)</span></span>
+                                    </template>
+                                    <template x-if="selectedType !== 'REINSCRIPTION'">
+                                        <span class="text-base font-black text-purple-950"
+                                            x-text="Number(minInscriptionFee).toLocaleString('fr-FR') + ' FCFA'"></span>
+                                    </template>
                                 </div>
                                 <div class="p-2.5 bg-purple-50/50 rounded-xl border border-purple-100"
                                     x-show="scolariteAnnuelle > 0">
@@ -513,8 +532,8 @@
                             <div>
                                 <label for="payment_method"
                                     class="block text-xs font-black text-amber-950 uppercase tracking-wider mb-2">Mode
-                                    de Règlement *</label>
-                                <select id="payment_method" name="payment_method" required
+                                    de Règlement</label>
+                                <select id="payment_method" name="payment_method"
                                     class="w-full text-xs font-black border-amber-300 rounded-2xl bg-white shadow-xs focus:ring-purple-500 focus:border-purple-500">
                                     <option value="ESPECES"
                                         {{ old('payment_method') === 'ESPECES' ? 'selected' : '' }}>💵 Espèces
@@ -534,21 +553,25 @@
                                 <div class="flex items-center justify-between mb-2">
                                     <label for="amount_paid"
                                         class="block text-xs font-black text-amber-950 uppercase tracking-wider">Montant
-                                        perçu (FCFA) *</label>
+                                        perçu (FCFA) <span class="text-[10px] font-normal text-slate-500">(Optionnel)</span></label>
                                     <button type="button" @click="applyExactInscription()"
                                         x-show="minInscriptionFee > 0"
                                         class="text-[10px] font-black text-purple-900 hover:text-purple-700 underline">
                                         Appliquer tarif exact
                                     </button>
                                 </div>
-                                <input type="number" id="amount_paid" name="amount_paid" required
+                                <input type="number" id="amount_paid" name="amount_paid"
                                     x-model="amountPaid" min="0" step="500"
-                                    placeholder="ex: 1000 ou 3000"
+                                    placeholder="0 si aucun versement immédiat"
                                     class="w-full text-sm font-black border-amber-300 rounded-2xl bg-white shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 <span class="text-[10px] text-amber-800 font-bold block mt-1"
                                     x-show="minInscriptionFee > 0">
                                     Tarif officiel du niveau : <strong
                                         x-text="Number(minInscriptionFee).toLocaleString('fr-FR') + ' FCFA'"></strong>
+                                </span>
+                                <span class="text-[10px] text-emerald-800 font-bold block mt-1"
+                                    x-show="selectedType === 'REINSCRIPTION'">
+                                    Réinscription : Frais d'inscription à <strong>0 FCFA</strong>
                                 </span>
                                 @error('amount_paid')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>

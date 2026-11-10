@@ -50,7 +50,6 @@
                                 </div>
                                 <div class="text-xs text-slate-500 space-y-0.5 font-semibold">
                                     <div>📚 {{ $cls->level->name }}</div>
-                                    <div>📍 {{ $cls->room_number ?? 'Salle non attribuée' }}</div>
                                     <div>👤 {{ $cls->mainTeacher?->name ?? 'Sans prof principal' }}</div>
                                 </div>
                                 <div class="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] font-black">

@@ -14,6 +14,7 @@ use App\Models\ReportCard;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Teacher;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -21,8 +22,22 @@ class DashboardController extends Controller
     /**
      * Display the main application dashboard with aggregated statistics.
      */
-    public function index(): View
+    public function index(): View|RedirectResponse
     {
+        $user = auth()->user();
+
+        if ($user?->hasRole('Parent')) {
+            return redirect()->route('portal.parent');
+        }
+
+        if ($user?->hasRole('Élève')) {
+            return redirect()->route('portal.student');
+        }
+
+        if ($user?->hasRole('Enseignant')) {
+            return redirect()->route('portal.teacher');
+        }
+
         $activeYear = AcademicYear::getActive();
         $activeYearId = $activeYear?->id ?? 0;
 

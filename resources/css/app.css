@@ -38,6 +38,43 @@
     padding-right: 2.5rem;
     /* espace pour la flèche native */
   }
+
+  /* Style personnalisé du sélecteur déroulant avec recherche intégrée */
+  .custom-searchable-select .custom-select-options::-webkit-scrollbar {
+    width: 6px;
+  }
+  .custom-searchable-select .custom-select-options::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 8px;
+  }
+  .custom-searchable-select .custom-select-options::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 8px;
+  }
+  .custom-searchable-select .custom-select-options::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+
+  /* === Toasts & Notifications === */
+  @keyframes toastProgress {
+    0% {
+      width: 100%;
+    }
+    100% {
+      width: 0%;
+    }
+  }
+
+  .toast-progress-bar {
+    width: 100%;
+    animation-name: toastProgress;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+
+  .toast-card:hover .toast-progress-bar {
+    animation-play-state: paused;
+  }
 }
 
 @layer utilities {

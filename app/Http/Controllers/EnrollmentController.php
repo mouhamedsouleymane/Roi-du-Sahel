@@ -198,20 +198,20 @@ class EnrollmentController extends Controller
     public function store(Request $request, EnrollmentService $enrollmentService): RedirectResponse
     {
         $validated = $request->validate([
-            // Student data
+            // Student data (champs obligatoires issus du format Excel : nom, prénom, genre, date de naissance)
             'first_name' => 'required|string|max:125',
             'last_name' => 'required|string|max:125',
             'gender' => 'required|in:M,F',
             'birth_date' => 'required|date',
-            'birth_place' => 'required|string|max:125',
+            'birth_place' => 'nullable|string|max:125',
             'blood_group' => 'nullable|string|max:10',
             'previous_school' => 'nullable|string|max:191',
             'medical_notes' => 'nullable|string',
 
-            // Guardian data
-            'guardian_first_name' => 'required|string|max:125',
+            // Guardian data (champs obligatoires issus du format Excel : nom du tuteur, téléphone)
             'guardian_last_name' => 'required|string|max:125',
-            'relationship' => 'required|string|max:50',
+            'guardian_first_name' => 'nullable|string|max:125',
+            'relationship' => 'nullable|string|max:50',
             'phone_primary' => 'required|string|max:50',
             'phone_secondary' => 'nullable|string|max:50',
             'guardian_email' => 'nullable|email|max:125',
@@ -226,7 +226,7 @@ class EnrollmentController extends Controller
             'notes' => 'nullable|string',
 
             // Payment data
-            'payment_method' => 'required|string|in:ESPECES,MOBILE_MONEY,VIREMENT,CHEQUE',
+            'payment_method' => 'nullable|string|in:ESPECES,MOBILE_MONEY,VIREMENT,CHEQUE',
             'amount_paid' => 'nullable|numeric|min:0',
             'payment_reference' => 'nullable|string|max:100',
         ]);
@@ -236,16 +236,16 @@ class EnrollmentController extends Controller
             'last_name' => $validated['last_name'],
             'gender' => $validated['gender'],
             'birth_date' => $validated['birth_date'],
-            'birth_place' => $validated['birth_place'],
+            'birth_place' => $validated['birth_place'] ?? null,
             'blood_group' => $validated['blood_group'] ?? null,
             'previous_school' => $validated['previous_school'] ?? null,
             'medical_notes' => $validated['medical_notes'] ?? null,
         ];
 
         $guardianData = [
-            'first_name' => $validated['guardian_first_name'],
+            'first_name' => $validated['guardian_first_name'] ?? null,
             'last_name' => $validated['guardian_last_name'],
-            'relationship' => $validated['relationship'],
+            'relationship' => $validated['relationship'] ?? 'TUTEUR_LEGAL',
             'profession' => $validated['guardian_profession'] ?? null,
             'phone_primary' => $validated['phone_primary'],
             'phone_secondary' => $validated['phone_secondary'] ?? null,
@@ -261,7 +261,7 @@ class EnrollmentController extends Controller
             type: $validated['type'],
             isRepeater: (bool) ($validated['is_repeater'] ?? false),
             notes: $validated['notes'] ?? null,
-            paymentMethod: $validated['payment_method'],
+            paymentMethod: $validated['payment_method'] ?? 'ESPECES',
             customAmountPaid: isset($validated['amount_paid']) ? (float) $validated['amount_paid'] : null,
             paymentReference: $validated['payment_reference'] ?? null
         );
