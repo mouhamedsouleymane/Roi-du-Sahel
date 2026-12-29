@@ -53,8 +53,10 @@ class AcademicYearController extends Controller
             $year->activate();
         }
 
+        $year->generatePeriods();
+
         return redirect()->route('academic-years.show', $year)
-            ->with('status', 'Année scolaire créée avec succès.');
+            ->with('status', 'Année scolaire et ses périodes académiques créées avec succès.');
     }
 
     /**
@@ -62,7 +64,9 @@ class AcademicYearController extends Controller
      */
     public function show(AcademicYear $academicYear): View
     {
-        $academicYear->load('periods');
+        $academicYear->load([
+            'periods' => fn ($q) => $q->withCount(['evaluations', 'reportCards'])->orderBy('order'),
+        ]);
 
         return view('academic_years.show', compact('academicYear'));
     }
@@ -70,8 +74,13 @@ class AcademicYearController extends Controller
     /**
      * Show the form for editing the specified academic year.
      */
-    public function edit(AcademicYear $academicYear): View
+    public function edit(AcademicYear $academicYear): View|RedirectResponse
     {
+        if ($academicYear->is_closed) {
+            return redirect()->route('academic-years.index')
+                ->with('error', "Impossible de modifier l'année scolaire {$academicYear->name} car elle est clôturée. Rouvrez-la d'abord si nécessaire.");
+        }
+
         return view('academic_years.edit', compact('academicYear'));
     }
 
@@ -80,6 +89,11 @@ class AcademicYearController extends Controller
      */
     public function update(Request $request, AcademicYear $academicYear): RedirectResponse
     {
+        if ($academicYear->is_closed) {
+            return redirect()->route('academic-years.index')
+                ->with('error', "Impossible de modifier l'année scolaire {$academicYear->name} car elle est clôturée.");
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:125|unique:academic_years,name,'.$academicYear->id,
             'start_date' => 'required|date',
@@ -87,6 +101,21 @@ class AcademicYearController extends Controller
             'description' => 'nullable|string',
             'is_active' => 'boolean',
         ]);
+
+        $minPeriodStart = $academicYear->periods()->min('start_date');
+        $maxPeriodEnd = $academicYear->periods()->max('end_date');
+
+        if ($minPeriodStart && $validated['start_date'] > substr((string) $minPeriodStart, 0, 10)) {
+            return back()->withInput()->withErrors([
+                'start_date' => 'La date de début ne peut pas être postérieure au début des périodes existantes ('.\Carbon\Carbon::parse($minPeriodStart)->format('d/m/Y').').',
+            ]);
+        }
+
+        if ($maxPeriodEnd && $validated['end_date'] < substr((string) $maxPeriodEnd, 0, 10)) {
+            return back()->withInput()->withErrors([
+                'end_date' => 'La date de fin ne peut pas être antérieure à la fin des périodes existantes ('.\Carbon\Carbon::parse($maxPeriodEnd)->format('d/m/Y').').',
+            ]);
+        }
 
         $academicYear->update([
             'name' => $validated['name'],
@@ -116,14 +145,24 @@ class AcademicYearController extends Controller
                 ->with('error', 'Impossible de supprimer l\'année scolaire active.');
         }
 
+        if ($academicYear->is_closed) {
+            return redirect()->route('academic-years.index')
+                ->with('error', "Impossible de supprimer l'année scolaire {$academicYear->name} car elle est clôturée (archive officielle).");
+        }
+
         if (! $academicYear->hasEnded()) {
             return redirect()->route('academic-years.index')
                 ->with('error', "Impossible de supprimer l'année scolaire {$academicYear->name} : la date de fin prévue ({$academicYear->end_date->format('d/m/Y')}) n'est pas encore dépassée. Suppression possible à partir du {$academicYear->end_date->copy()->addDay()->format('d/m/Y')}.");
         }
 
-        if ($academicYear->enrollments()->exists()) {
+        if (
+            $academicYear->enrollments()->exists()
+            || $academicYear->classes()->exists()
+            || $academicYear->periods()->whereHas('evaluations')->exists()
+            || $academicYear->periods()->whereHas('reportCards')->exists()
+        ) {
             return redirect()->route('academic-years.index')
-                ->with('error', 'Impossible de supprimer une année scolaire contenant des inscriptions.');
+                ->with('error', 'Impossible de supprimer une année scolaire contenant des classes, inscriptions, évaluations ou bulletins.');
         }
 
         $academicYear->delete();
@@ -137,6 +176,11 @@ class AcademicYearController extends Controller
      */
     public function activate(AcademicYear $academicYear): RedirectResponse
     {
+        if ($academicYear->is_closed) {
+            return redirect()->route('academic-years.index')
+                ->with('error', "Impossible d'activer l'année scolaire {$academicYear->name} car elle est clôturée. Rouvrez-la d'abord si nécessaire.");
+        }
+
         $academicYear->activate();
 
         return redirect()->route('academic-years.index')
@@ -161,10 +205,58 @@ class AcademicYearController extends Controller
                 ->with('error', "Impossible de clôturer l'année scolaire {$academicYear->name} : la date de fin prévue ({$academicYear->end_date->format('d/m/Y')}) n'est pas encore dépassée. Clôture possible à partir du {$academicYear->end_date->copy()->addDay()->format('d/m/Y')}.");
         }
 
-        $academicYear->update(['is_closed' => ! $academicYear->is_closed]);
-        $statusMessage = $academicYear->is_closed ? 'clôturée' : 'réouverte';
+        $closingNow = ! $academicYear->is_closed;
+        $academicYear->update(['is_closed' => $closingNow]);
+
+        if ($closingNow) {
+            $academicYear->periods()->where('is_closed', false)->update(['is_closed' => true]);
+        }
+
+        $statusMessage = $academicYear->is_closed ? 'clôturée (avec toutes ses périodes)' : 'réouverte';
 
         return redirect()->route('academic-years.index')
             ->with('status', "L'année scolaire {$academicYear->name} a été {$statusMessage}.");
+    }
+
+    /**
+     * Switch the current user's session to view a specific academic year (history/archive mode).
+     */
+    public function switchView(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'academic_year_id' => 'required|exists:academic_years,id',
+        ]);
+
+        $year = AcademicYear::findOrFail($validated['academic_year_id']);
+        $realActive = AcademicYear::getRealActive();
+
+        if ($realActive && $year->id === $realActive->id) {
+            $request->session()->forget('viewing_academic_year_id');
+            AcademicYear::resetCache();
+
+            return redirect()->back()
+                ->with('status', "Retour sur l'année scolaire active : {$year->name}.");
+        }
+
+        $request->session()->put('viewing_academic_year_id', $year->id);
+        AcademicYear::resetCache();
+
+        return redirect()->back()
+            ->with('status', "Mode Consultation Historique activé : Année {$year->name}.");
+    }
+
+    /**
+     * Exit history/archive mode and return to the officially active academic year.
+     */
+    public function resetView(Request $request): RedirectResponse
+    {
+        $request->session()->forget('viewing_academic_year_id');
+        AcademicYear::resetCache();
+
+        $realActive = AcademicYear::getRealActive();
+        $label = $realActive ? $realActive->name : 'active';
+
+        return redirect()->back()
+            ->with('status', "Retour sur l'année scolaire active ({$label}).");
     }
 }

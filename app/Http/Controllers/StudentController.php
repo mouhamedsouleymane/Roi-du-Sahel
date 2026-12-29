@@ -53,19 +53,31 @@ class StudentController extends Controller
 
         $selectedClass = $classId ? SchoolClass::with(['level.cycle', 'mainTeacher'])->find($classId) : null;
 
-        // Statistiques globales
-        $totalStudents = Student::count();
-        $maleCount = Student::where('gender', 'M')->count();
-        $femaleCount = Student::where('gender', 'F')->count();
-        $enrolledThisYear = Student::whereHas('enrollments', function ($q) use ($activeYear) {
+        // Statistiques globales ou filtrées par cycle (année active si existante)
+        $activeScope = fn ($q) => $q->when($activeYear || $cycleId, function ($sq) use ($activeYear, $cycleId) {
+            $sq->whereHas('enrollments', function ($eq) use ($activeYear, $cycleId) {
+                $eq->when($activeYear, fn ($yq) => $yq->where('academic_year_id', $activeYear->id))
+                    ->when($cycleId, fn ($cq) => $cq->whereHas('schoolClass.level', fn ($lq) => $lq->where('cycle_id', $cycleId)));
+            });
+        });
+        $totalStudents = Student::tap($activeScope)->count();
+        $maleCount = Student::tap($activeScope)->where('gender', 'M')->count();
+        $femaleCount = Student::tap($activeScope)->where('gender', 'F')->count();
+        $enrolledThisYear = Student::whereHas('enrollments', function ($q) use ($activeYear, $cycleId) {
             $q->where('academic_year_id', $activeYear?->id ?? 0)
-                ->where('status', 'VALIDE');
+                ->where('status', 'VALIDE')
+                ->when($cycleId, fn ($cq) => $cq->whereHas('schoolClass.level', fn ($lq) => $lq->where('cycle_id', $cycleId)));
         })->count();
 
-        // Récupération des élèves (si classe sélectionnée ou recherche active)
+        // Récupération des élèves (si classe sélectionnée ou recherche active, filtrée sur l'année active)
         $students = null;
         if ($classId || $search) {
-            $students = Student::with(['guardians', 'enrollments.schoolClass.level.cycle', 'currentEnrollment.schoolClass.level.cycle'])
+            $students = Student::with([
+                'guardians',
+                'enrollments' => fn ($q) => $q->when($activeYear, fn ($eq) => $eq->where('academic_year_id', $activeYear->id))->with('schoolClass.level.cycle'),
+                'currentEnrollment.schoolClass.level.cycle',
+            ])
+                ->tap($activeScope)
                 ->when($search, function ($q) use ($search) {
                     $q->where(function ($sq) use ($search) {
                         $sq->where('matricule', 'LIKE', "%{$search}%")
@@ -82,6 +94,7 @@ class StudentController extends Controller
                     $q->where('gender', $gender);
                 })
                 ->orderBy('last_name')
+                ->orderBy('first_name')
                 ->paginate(20)
                 ->withQueryString();
         }
@@ -116,24 +129,31 @@ class StudentController extends Controller
      */
     public function show(Student $student): View
     {
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id;
+
         $student->load([
             'guardians',
             'currentEnrollment.schoolClass.level.cycle',
-            'enrollments.schoolClass.level.cycle',
-            'enrollments.academicYear',
-            'attendances' => function ($q) {
-                $q->latest('attendance_date')->limit(10);
+            'enrollments' => fn ($q) => $q->when($activeYearId, fn ($eq) => $eq->where('academic_year_id', $activeYearId))->with(['schoolClass.level.cycle', 'academicYear']),
+            'attendances' => function ($q) use ($activeYearId) {
+                $q->when($activeYearId, fn ($aq) => $aq->where('academic_year_id', $activeYearId))
+                    ->latest('attendance_date')
+                    ->limit(10);
             },
-            'grades' => function ($q) {
-                $q->with([
-                    'evaluation.subject',
-                    'evaluation.period',
-                    'evaluation.teacher',
-                    'evaluation.schoolClass',
-                ]);
+            'grades' => function ($q) use ($activeYearId) {
+                $q->when($activeYearId, fn ($gq) => $gq->whereHas('evaluation.period', fn ($pq) => $pq->where('academic_year_id', $activeYearId)))
+                    ->with([
+                        'evaluation.subject',
+                        'evaluation.period',
+                        'evaluation.teacher',
+                        'evaluation.schoolClass',
+                    ]);
             },
-            'reportCards' => function ($q) {
-                $q->with(['period', 'schoolClass'])->latest();
+            'reportCards' => function ($q) use ($activeYearId) {
+                $q->when($activeYearId, fn ($rq) => $rq->whereHas('period', fn ($pq) => $pq->where('academic_year_id', $activeYearId)))
+                    ->with(['period', 'schoolClass'])
+                    ->latest();
             },
         ]);
 

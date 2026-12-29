@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcademicYear;
 use App\Models\ClassSubjectCoefficient;
 use App\Models\Evaluation;
+use App\Models\EvaluationType;
 use App\Models\Grade;
 use App\Models\Period;
 use App\Models\SchoolClass;
@@ -14,6 +15,7 @@ use App\Models\Teacher;
 use App\Models\TeacherAssignment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class EvaluationController extends Controller
@@ -37,13 +39,21 @@ class EvaluationController extends Controller
         $selectedClassId = $request->query('class_id');
         $selectedClass = $selectedClassId ? $classes->find($selectedClassId) : null;
 
-        // Auto-select appropriate period: if class is selected and no period explicitly given, pick the class's period type
-        if ($request->has('period_id')) {
+        // Auto-select appropriate period:
+        // - If explicit period_id is chosen, filter by it.
+        // - If a class is selected without period_id, pick the class's expected period type (Trimestre or Semestre).
+        // - Otherwise (default overview), show active/first period of BOTH Trimestre (Mat/Prim) and Semestre (Collège/Lycée).
+        $defaultPeriodIds = [];
+        if ($request->filled('period_id')) {
             $selectedPeriodId = (int) $request->query('period_id');
         } elseif ($selectedClass) {
-            $selectedPeriodId = $periods->where('type', $selectedClass->expectedPeriodType())->first()?->id ?? ($periods->first()?->id ?? 0);
+            $classPeriods = $periods->where('type', $selectedClass->expectedPeriodType());
+            $selectedPeriodId = ($classPeriods->first(fn ($p) => $p->isCurrent()) ?? $classPeriods->first() ?? $periods->first())?->id ?? 0;
         } else {
-            $selectedPeriodId = $periods->first()?->id ?? 0;
+            $selectedPeriodId = 0;
+            $defaultPeriodIds = $periods->groupBy('type')->map(function ($group) {
+                return ($group->first(fn ($p) => $p->isCurrent()) ?? $group->first())?->id;
+            })->filter()->values()->all();
         }
 
         $selectedCycleId = $request->query('cycle_id');
@@ -64,6 +74,8 @@ class EvaluationController extends Controller
 
         if ($selectedPeriodId) {
             $evaluationsQuery->where('period_id', $selectedPeriodId);
+        } elseif (! empty($defaultPeriodIds)) {
+            $evaluationsQuery->whereIn('period_id', $defaultPeriodIds);
         }
 
         if ($selectedCycleId) {
@@ -211,7 +223,10 @@ class EvaluationController extends Controller
             'activeYear',
             'classAssignments',
             'assignmentsByClass'
-        ));
+        ) + [
+            'evaluationTypes' => EvaluationType::allCached(),
+            'activeEvaluationTypes' => EvaluationType::activeCached(),
+        ]);
     }
 
     /**
@@ -225,13 +240,20 @@ class EvaluationController extends Controller
             'subject_id' => 'required|exists:subjects,id',
             'teacher_id' => 'required|exists:teachers,id',
             'title' => 'required|string|max:125',
-            'type' => 'required|in:DEVOIR,COMPOSITION,CONTROLE,EXAMEN',
+            'type' => ['required', 'string', Rule::in(EvaluationType::activeCodes())],
+            'coefficient' => 'nullable|numeric|min:0.25|max:20',
             'max_score' => 'required|numeric|min:1|max:100',
             'evaluation_date' => 'required|date',
         ]);
 
         $schoolClass = SchoolClass::with('level.cycle')->findOrFail($validated['class_id']);
-        $period = Period::findOrFail($validated['period_id']);
+        $period = Period::with('academicYear')->findOrFail($validated['period_id']);
+
+        if ($period->is_closed || $period->academicYear?->is_closed) {
+            return back()->withInput()->withErrors([
+                'period_id' => "La période {$period->name} est clôturée : impossible d'y ajouter une évaluation.",
+            ]);
+        }
 
         if (! $period->isApplicableToClass($schoolClass)) {
             $expected = $schoolClass->expectedPeriodType() === 'SEMESTRE' ? 'un Semestre (Collège / Lycée)' : 'un Trimestre (Maternelle / Primaire)';
@@ -241,7 +263,10 @@ class EvaluationController extends Controller
             ]);
         }
 
-        $validated['coefficient'] = 1;
+        $typeObj = EvaluationType::allCached()->firstWhere('code', strtoupper($validated['type']));
+        $validated['coefficient'] = isset($validated['coefficient']) && $validated['coefficient'] !== null
+            ? (float) $validated['coefficient']
+            : (float) ($typeObj?->default_coefficient ?? 1.0);
 
         Evaluation::create($validated);
 
@@ -268,6 +293,7 @@ class EvaluationController extends Controller
                 $q->where('evaluation_id', $evaluation->id);
             }])
             ->orderBy('last_name')
+            ->orderBy('first_name')
             ->get();
 
         return view('evaluations.grades', compact('evaluation', 'students'));
@@ -278,11 +304,19 @@ class EvaluationController extends Controller
      */
     public function saveGrades(Request $request, Evaluation $evaluation): RedirectResponse
     {
+        $evaluation->loadMissing('period.academicYear');
+        if ($evaluation->period?->is_closed || $evaluation->period?->academicYear?->is_closed) {
+            return back()->with('error', 'Cette période est clôturée : la saisie et la modification des notes sont verrouillées.');
+        }
+
         $request->validate([
             'grades' => 'required|array',
             'grades.*.student_id' => 'required|exists:students,id',
             'grades.*.score' => 'nullable|numeric|min:0|max:'.$evaluation->max_score,
             'grades.*.is_absent' => 'nullable|boolean',
+        ], [
+            'grades.*.score.max' => "Une note ne peut pas dépasser le barème de l'évaluation ({$evaluation->max_score}).",
+            'grades.*.score.min' => 'Une note ne peut pas être négative.',
         ]);
 
         foreach ($request->input('grades') as $gradeData) {
@@ -339,7 +373,9 @@ class EvaluationController extends Controller
 
         $periods = Period::where('academic_year_id', $activeYear?->id ?? 0)->orderBy('order')->get();
 
-        return view('evaluations.edit', compact('evaluation', 'classes', 'teachers', 'subjects', 'periods'));
+        $evaluationTypes = EvaluationType::activeCached();
+
+        return view('evaluations.edit', compact('evaluation', 'classes', 'teachers', 'subjects', 'periods', 'evaluationTypes'));
     }
 
     /**
@@ -347,11 +383,17 @@ class EvaluationController extends Controller
      */
     public function update(Request $request, Evaluation $evaluation): RedirectResponse
     {
+        $evaluation->loadMissing('period.academicYear');
+        if ($evaluation->period?->is_closed || $evaluation->period?->academicYear?->is_closed) {
+            return back()->with('error', 'Cette période est clôturée : impossible de modifier cette évaluation.');
+        }
+
         $validated = $request->validate([
             'title' => 'required|string|max:125',
             'subject_id' => 'required|exists:subjects,id',
             'teacher_id' => 'required|exists:teachers,id',
-            'type' => 'required|in:DEVOIR,COMPOSITION,CONTROLE,EXAMEN',
+            'type' => ['required', 'string', Rule::in(EvaluationType::activeCodes())],
+            'coefficient' => 'nullable|numeric|min:0.25|max:20',
             'max_score' => 'required|numeric|min:1|max:100',
             'evaluation_date' => 'required|date',
         ]);
@@ -367,6 +409,15 @@ class EvaluationController extends Controller
      */
     public function destroy(Evaluation $evaluation): RedirectResponse
     {
+        $evaluation->loadMissing('period.academicYear');
+        if ($evaluation->period?->is_closed || $evaluation->period?->academicYear?->is_closed) {
+            return back()->with('error', 'Cette période est clôturée : impossible de supprimer cette évaluation.');
+        }
+
+        if ($evaluation->grades()->exists()) {
+            return back()->with('error', 'Impossible de supprimer cette évaluation car elle contient déjà des notes enregistrées.');
+        }
+
         $classId = $evaluation->class_id;
         $periodId = $evaluation->period_id;
 

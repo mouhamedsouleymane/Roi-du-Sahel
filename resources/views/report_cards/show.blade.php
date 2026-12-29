@@ -64,7 +64,7 @@
     </x-slot>
 
     <div class="py-6 bg-slate-100 min-h-screen printable-area">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
 
             {{-- Official Paper Report Card (Strictly 1 Page A4 Format matching Receipt Style) --}}
             <div class="bg-white shadow-2xl rounded-2xl p-6 border border-slate-200 relative overflow-hidden receipt-card">
@@ -455,6 +455,35 @@
                 </div>
 
             </div>
+
+            {{-- Formulaire d'édition de l'appréciation du conseil / directeur (masqué à l'impression) --}}
+            @if (! ($reportCard->period?->is_closed || $reportCard->period?->academicYear?->is_closed))
+                <div class="no-print mt-6 bg-white rounded-3xl p-6 shadow-lg border border-slate-200/80">
+                    <form method="POST" action="{{ route('report-cards.appreciation.update', $reportCard) }}" class="space-y-3">
+                        @csrf
+                        @method('PATCH')
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="rc-appreciation" class="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-2">
+                                <span>✏️</span>
+                                <span>Personnaliser l'Appréciation du Conseil / Direction</span>
+                            </label>
+                            <span class="text-[10px] font-bold text-slate-400">Visible sur le bulletin en ligne et le PDF</span>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <input id="rc-appreciation" type="text" name="appreciation" required maxlength="500"
+                                   value="{{ old('appreciation', $reportCard->appreciation) }}"
+                                   class="flex-1 text-sm font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600 shadow-xs" />
+                            <button type="submit"
+                                    class="px-5 py-2.5 bg-purple-900 hover:bg-purple-800 text-amber-300 font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition shrink-0">
+                                💾 Enregistrer l'appréciation
+                            </button>
+                        </div>
+                        @error('appreciation')
+                            <p class="text-xs text-red-600 font-bold">{{ $message }}</p>
+                        @enderror
+                    </form>
+                </div>
+            @endif
 
         </div>
     </div>

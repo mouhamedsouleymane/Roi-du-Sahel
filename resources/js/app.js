@@ -92,11 +92,69 @@ Alpine.directive('searchable', (el) => {
 
 Alpine.start();
 
+// Auto-soumission instantanée des formulaires de filtre GET sur les pages index
+function initAutoFilterForms() {
+    const focusKey = 'auto_filter_focus_state';
+    try {
+        const saved = sessionStorage.getItem(focusKey);
+        if (saved) {
+            sessionStorage.removeItem(focusKey);
+            const state = JSON.parse(saved);
+            if (state && state.path === window.location.pathname && state.name) {
+                const target = document.querySelector(`form[method="GET"] input[name="${CSS.escape(state.name)}"], form[method="get"] input[name="${CSS.escape(state.name)}"]`);
+                if (target) {
+                    target.focus();
+                    if (typeof target.setSelectionRange === 'function' && typeof state.pos === 'number') {
+                        target.setSelectionRange(state.pos, state.pos);
+                    }
+                }
+            }
+        }
+    } catch (_) {
+        // Ignorer si sessionStorage indisponible
+    }
+
+    document.querySelectorAll('form[method="GET"], form[method="get"]').forEach((form) => {
+        if (form.dataset.autoFilterBound === 'true' || form.dataset.noAutoFilter === 'true') {
+            return;
+        }
+        form.dataset.autoFilterBound = 'true';
+
+        let timer = null;
+
+        form.querySelectorAll('select').forEach((select) => {
+            if (!select.getAttribute('onchange')) {
+                select.addEventListener('change', () => form.submit());
+            }
+        });
+
+        form.querySelectorAll('input[type="text"], input[type="search"], input[type="date"], input[type="number"], input:not([type])').forEach((input) => {
+            input.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    try {
+                        sessionStorage.setItem(focusKey, JSON.stringify({
+                            path: window.location.pathname,
+                            name: input.name || '',
+                            pos: typeof input.selectionStart === 'number' ? input.selectionStart : (input.value || '').length,
+                        }));
+                    } catch (_) {}
+                    form.submit();
+                }, 350);
+            });
+        });
+    });
+}
+
 // Initialisation globale sur tous les formulaires (création & modification)
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initSearchableSelects());
+    document.addEventListener('DOMContentLoaded', () => {
+        initSearchableSelects();
+        initAutoFilterForms();
+    });
 } else {
     initSearchableSelects();
+    initAutoFilterForms();
 }
 
 // Ré-initialisation lors des ouvertures de modales ou injections dynamiques

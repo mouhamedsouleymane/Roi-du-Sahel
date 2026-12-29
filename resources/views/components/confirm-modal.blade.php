@@ -89,7 +89,7 @@
 x-show="open" 
 x-cloak
 class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 sm:p-6" 
-style="display: none;">
+style="display: none; z-index: 9999;">
 
     <!-- Overlay backdrop -->
     <div x-show="open" 

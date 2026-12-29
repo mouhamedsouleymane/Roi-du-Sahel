@@ -41,7 +41,7 @@
         </div>
     </header>
 
-    <form method="post" action="{{ route('password.update') }}" @submit="handleFormSubmit()" class="mt-6 space-y-5 max-w-xl">
+    <form method="post" action="{{ route('password.update') }}" @submit="handleFormSubmit()" class="mt-6 space-y-5">
         @csrf
         @method('put')
 

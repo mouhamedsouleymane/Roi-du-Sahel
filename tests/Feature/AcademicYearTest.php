@@ -3,6 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicYear;
+use App\Models\ApiToken;
+use App\Models\Cycle;
+use App\Models\Enrollment;
+use App\Models\Evaluation;
+use App\Models\FeeType;
+use App\Models\Grade;
+use App\Models\Invoice;
+use App\Models\Level;
+use App\Models\Period;
+use App\Models\ReportCard;
+use App\Models\SchoolClass;
+use App\Models\Student;
+use App\Models\Subject;
+use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -379,5 +393,305 @@ class AcademicYearTest extends TestCase
     public function test_guest_cannot_access_academic_years(): void
     {
         $this->get('/academic-years')->assertRedirect('/login');
+    }
+
+    public function test_closed_academic_year_cannot_be_activated(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+        AcademicYear::create([
+            'name' => '2026-2027',
+            'start_date' => '2026-10-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+            'is_closed' => false,
+        ]);
+        $closedYear = AcademicYear::create([
+            'name' => '2024-2025',
+            'start_date' => '2024-10-01',
+            'end_date' => '2025-06-30',
+            'is_active' => false,
+            'is_closed' => true,
+        ]);
+
+        $response = $this->actingAs($user)->patch("/academic-years/{$closedYear->id}/activate");
+        $response->assertRedirect('/academic-years');
+        $response->assertSessionHas('error');
+        $this->assertFalse($closedYear->fresh()->is_active);
+    }
+
+    public function test_web_and_mobile_api_strictly_return_only_active_academic_year_data(): void
+    {
+        /** @var User $admin */
+        $admin = User::factory()->create();
+
+        $oldYear = AcademicYear::create([
+            'name' => '2024-2025',
+            'start_date' => '2024-10-01',
+            'end_date' => '2025-06-30',
+            'is_active' => false,
+            'is_closed' => true,
+        ]);
+
+        $activeYear = AcademicYear::create([
+            'name' => '2026-2027',
+            'start_date' => '2026-10-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+            'is_closed' => false,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège', 'is_active' => true]);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => '6EME', 'name' => 'Sixième', 'order_index' => 1]);
+        $subject = Subject::create(['code' => 'MATH', 'name' => 'Mathématiques', 'is_active' => true]);
+        $feeType = FeeType::create(['code' => 'SCOLARITE', 'name' => 'Frais de scolarité', 'is_recurring' => true, 'is_active' => true]);
+
+        $teacherUser = User::factory()->create(['name' => 'Prof Test']);
+        $teacher = Teacher::create([
+            'user_id' => $teacherUser->id,
+            'matricule' => 'ENS-ISO-01',
+            'speciality' => 'Mathématiques',
+            'status' => 'ACTIF',
+        ]);
+
+        // --- Données de l'ancienne année (2024-2025) ---
+        $oldPeriod = Period::create([
+            'academic_year_id' => $oldYear->id,
+            'name' => '1er Semestre Archive',
+            'type' => 'SEMESTRE',
+            'order' => 1,
+            'start_date' => '2024-10-01',
+            'end_date' => '2025-02-15',
+            'is_closed' => true,
+        ]);
+        $oldClass = SchoolClass::create([
+            'academic_year_id' => $oldYear->id,
+            'level_id' => $level->id,
+            'name' => 'Classe Archive 2024',
+            'capacity' => 40,
+        ]);
+        $oldStudent = Student::create([
+            'matricule' => 'MAT-OLD-2024',
+            'first_name' => 'Ancien',
+            'last_name' => 'Diplome',
+            'gender' => 'M',
+            'birth_date' => '2011-01-10',
+            'birth_place' => 'Niamey',
+            'status' => 'ACTIF',
+        ]);
+        $oldEnrollment = Enrollment::create([
+            'student_id' => $oldStudent->id,
+            'class_id' => $oldClass->id,
+            'academic_year_id' => $oldYear->id,
+            'enrollment_number' => 'INS-2024-0001',
+            'type' => 'NOUVEAU',
+            'status' => 'VALIDE',
+            'enrollment_date' => '2024-10-02',
+        ]);
+        $oldEval = Evaluation::create([
+            'teacher_id' => $teacher->id,
+            'period_id' => $oldPeriod->id,
+            'class_id' => $oldClass->id,
+            'subject_id' => $subject->id,
+            'title' => 'Devoir Archive 2024',
+            'type' => 'DEVOIR',
+            'max_score' => 20,
+            'coefficient' => 2,
+            'evaluation_date' => '2024-11-15',
+        ]);
+        Grade::create([
+            'evaluation_id' => $oldEval->id,
+            'student_id' => $oldStudent->id,
+            'score' => 11.0,
+            'is_absent' => false,
+        ]);
+        ReportCard::create([
+            'student_id' => $oldStudent->id,
+            'class_id' => $oldClass->id,
+            'period_id' => $oldPeriod->id,
+            'general_average' => 11.0,
+            'rank' => 1,
+            'appreciation' => 'Archive 2024',
+        ]);
+        Invoice::create([
+            'invoice_number' => 'FAC-OLD-2024',
+            'student_id' => $oldStudent->id,
+            'enrollment_id' => $oldEnrollment->id,
+            'academic_year_id' => $oldYear->id,
+            'fee_type_id' => $feeType->id,
+            'amount_due' => 150000,
+            'amount_paid' => 50000,
+            'status' => 'PARTIELLE',
+        ]);
+
+        // --- Données de l'année active (2026-2027) ---
+        $activePeriod = Period::create([
+            'academic_year_id' => $activeYear->id,
+            'name' => '1er Semestre Actif',
+            'type' => 'SEMESTRE',
+            'order' => 1,
+            'start_date' => '2026-10-01',
+            'end_date' => '2027-02-15',
+            'is_closed' => false,
+        ]);
+        $activeClass = SchoolClass::create([
+            'academic_year_id' => $activeYear->id,
+            'level_id' => $level->id,
+            'name' => 'Classe Active 2026',
+            'capacity' => 40,
+        ]);
+        $activeStudent = Student::create([
+            'matricule' => 'MAT-ACT-2026',
+            'first_name' => 'Nouveau',
+            'last_name' => 'Laureat',
+            'gender' => 'F',
+            'birth_date' => '2013-05-20',
+            'birth_place' => 'Niamey',
+            'status' => 'ACTIF',
+        ]);
+        $activeEnrollment = Enrollment::create([
+            'student_id' => $activeStudent->id,
+            'class_id' => $activeClass->id,
+            'academic_year_id' => $activeYear->id,
+            'enrollment_number' => 'INS-2026-0001',
+            'type' => 'NOUVEAU',
+            'status' => 'VALIDE',
+            'enrollment_date' => '2026-10-02',
+        ]);
+        $activeEval = Evaluation::create([
+            'teacher_id' => $teacher->id,
+            'period_id' => $activePeriod->id,
+            'class_id' => $activeClass->id,
+            'subject_id' => $subject->id,
+            'title' => 'Devoir Actif 2026',
+            'type' => 'DEVOIR',
+            'max_score' => 20,
+            'coefficient' => 2,
+            'evaluation_date' => '2026-11-15',
+        ]);
+        Grade::create([
+            'evaluation_id' => $activeEval->id,
+            'student_id' => $activeStudent->id,
+            'score' => 17.5,
+            'is_absent' => false,
+        ]);
+        ReportCard::create([
+            'student_id' => $activeStudent->id,
+            'class_id' => $activeClass->id,
+            'period_id' => $activePeriod->id,
+            'general_average' => 17.5,
+            'rank' => 1,
+            'appreciation' => 'Actif 2026',
+        ]);
+        Invoice::create([
+            'invoice_number' => 'FAC-ACT-2026',
+            'student_id' => $activeStudent->id,
+            'enrollment_id' => $activeEnrollment->id,
+            'academic_year_id' => $activeYear->id,
+            'fee_type_id' => $feeType->id,
+            'amount_due' => 200000,
+            'amount_paid' => 120000,
+            'status' => 'PARTIELLE',
+        ]);
+
+        // 1. Vérification Web : même avec ?academic_year_id=oldYear, seule l'année active s'affiche
+        $this->actingAs($admin)
+            ->get("/classes?academic_year_id={$oldYear->id}")
+            ->assertOk()
+            ->assertSee('Classe Active 2026')
+            ->assertDontSee('Classe Archive 2024');
+
+        $this->actingAs($admin)
+            ->get("/classes/{$oldClass->id}")
+            ->assertNotFound();
+
+        $this->actingAs($admin)
+            ->get('/students?search=Diplome')
+            ->assertOk()
+            ->assertDontSee('MAT-OLD-2024');
+
+        $this->actingAs($admin)
+            ->get('/students?search=Laureat')
+            ->assertOk()
+            ->assertSee('MAT-ACT-2026');
+
+        $this->actingAs($admin)
+            ->get('/evaluations')
+            ->assertOk()
+            ->assertSee('Devoir Actif 2026')
+            ->assertDontSee('Devoir Archive 2024');
+
+        $this->actingAs($admin)
+            ->get('/report-cards')
+            ->assertOk()
+            ->assertSee('Classe Active 2026')
+            ->assertDontSee('Classe Archive 2024');
+
+        $this->actingAs($admin)
+            ->get('/invoices?search=FAC-')
+            ->assertOk()
+            ->assertSee('FAC-ACT-2026')
+            ->assertDontSee('FAC-OLD-2024');
+
+        // 2. Vérification API Mobile : uniquement les données de l'année active
+        $token = ApiToken::create([
+            'user_id' => $admin->id,
+            'name' => 'Mobile Isolation Test',
+            'token' => 'iso-mobile-token-999999',
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        $this->withToken($token->token)
+            ->getJson('/api/v1/classes')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Classe Active 2026'])
+            ->assertJsonMissing(['name' => 'Classe Archive 2024']);
+
+        $this->withToken($token->token)
+            ->getJson("/api/v1/classes/{$oldClass->id}/students")
+            ->assertNotFound();
+
+        $this->withToken($token->token)
+            ->getJson('/api/v1/grades')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'Devoir Actif 2026'])
+            ->assertJsonMissing(['title' => 'Devoir Archive 2024']);
+
+        $this->withToken($token->token)
+            ->getJson("/api/v1/evaluations/{$oldEval->id}")
+            ->assertNotFound();
+
+        $this->withToken($token->token)
+            ->getJson("/api/v1/report-cards?student_id={$activeStudent->id}")
+            ->assertOk()
+            ->assertJsonFragment(['class_name' => 'Classe Active 2026']);
+
+        $this->withToken($token->token)
+            ->getJson("/api/v1/report-cards?student_id={$oldStudent->id}")
+            ->assertOk()
+            ->assertExactJson([
+                'success' => true,
+                'children' => [],
+                'report_cards' => [],
+            ]);
+
+        $this->withToken($token->token)
+            ->getJson('/api/v1/finances')
+            ->assertOk()
+            ->assertJsonFragment(['invoice_number' => 'FAC-ACT-2026'])
+            ->assertJsonMissing(['invoice_number' => 'FAC-OLD-2024']);
+
+        $dashboardJson = $this->withToken($token->token)
+            ->getJson('/api/v1/dashboard')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'Devoir Actif 2026'])
+            ->assertJsonMissing(['title' => 'Devoir Archive 2024'])
+            ->json();
+
+        $this->assertEquals('2026-2027', $dashboardJson['academic_year']);
+        $this->assertEquals(1, $dashboardJson['stats']['students_count']);
+        $this->assertEquals(1, $dashboardJson['stats']['classes_count']);
+        $this->assertEquals(60.0, (float) $dashboardJson['stats']['recovery_rate']);
+        $this->assertEquals(120000, $dashboardJson['stats']['total_collected_fcfa']);
     }
 }

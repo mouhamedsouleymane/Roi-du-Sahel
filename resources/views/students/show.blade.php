@@ -22,7 +22,7 @@
                     <span>✏️</span>
                     <span>Modifier</span>
                 </a>
-                <a href="{{ route('enrollments.create') }}"
+                <a href="{{ route('enrollments.create', ['student_id' => $student->id]) }}"
                     class="px-5 py-2.5 bg-purple-900 hover:bg-purple-800 text-amber-300 font-black text-xs uppercase tracking-wider rounded-2xl shadow-md transition flex items-center gap-2">
                     <span>➕</span>
                     <span>Inscrire / Réinscrire</span>
@@ -35,13 +35,6 @@
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             <!-- Flash Status Message -->
-            @if (session('status'))
-                <div
-                    class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-xs">
-                    <span class="text-lg">✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             <!-- Hero Profile Card -->
             <div
@@ -412,7 +405,8 @@
                                     <div class="flex items-baseline gap-1.5">
                                         <span
                                             class="text-xl font-black font-mono text-white">{{ number_format((float) $reportCard->general_average, 2, ',', ' ') }}</span>
-                                        <span class="text-xs text-purple-300">/20</span>
+                                        <span
+                                            class="text-xs text-purple-300">/{{ $reportCard->period?->type === 'TRIMESTRE' ? 10 : 20 }}</span>
                                         <span
                                             class="text-[11px] text-emerald-300 font-bold ml-auto">{{ $reportCard->appreciation_label }}</span>
                                     </div>
@@ -489,8 +483,8 @@
                         <thead>
                             <tr class="bg-slate-50/80 text-[11px] font-black text-slate-500 uppercase tracking-wider">
                                 <th class="px-5 py-3.5 text-left">Date & Période</th>
+                                <th class="px-5 py-3.5 text-left">Évaluation</th>
                                 <th class="px-5 py-3.5 text-left">Matière</th>
-                                <th class="px-5 py-3.5 text-left">Évaluation & Coeff.</th>
                                 <th class="px-5 py-3.5 text-left">Enseignant</th>
                                 <th class="px-5 py-3.5 text-center">Note / Barème</th>
                                 <th class="px-5 py-3.5 text-left">Remarque</th>
@@ -548,6 +542,15 @@
                                         </div>
                                     </td>
 
+
+
+                                    <!-- 3. Évaluation & Type -->
+                                    <td class="px-5 py-4 whitespace-nowrap text-xs">
+                                        <div class="font-black text-slate-900 flex items-center gap-1.5">
+                                            <span>{{ $eval?->title ?? 'Évaluation' }}</span>
+                                        </div>
+                                    </td>
+
                                     <!-- 2. Matière -->
                                     <td class="px-5 py-4 whitespace-nowrap">
                                         <span
@@ -555,22 +558,6 @@
                                             <span>📚</span>
                                             <span>{{ $eval?->subject?->name ?? 'Matière' }}</span>
                                         </span>
-                                    </td>
-
-                                    <!-- 3. Évaluation & Type -->
-                                    <td class="px-5 py-4 whitespace-nowrap text-xs">
-                                        <div class="font-black text-slate-900 flex items-center gap-1.5">
-                                            <span>{{ $eval?->title ?? 'Évaluation' }}</span>
-                                        </div>
-                                        <div class="flex items-center gap-1.5 mt-1">
-                                            <span
-                                                class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                                                {{ $eval?->type ?? 'DEVOIR' }}
-                                            </span>
-                                            <span class="text-[10px] font-mono font-bold text-slate-500">
-                                                Coeff. {{ $eval?->coefficient ?? 1 }}
-                                            </span>
-                                        </div>
                                     </td>
 
                                     <!-- 4. Enseignant -->
@@ -650,7 +637,7 @@
                                 scolaires</p>
                         </div>
                     </div>
-                    <a href="{{ route('enrollments.create') }}"
+                    <a href="{{ route('enrollments.create', ['student_id' => $student->id]) }}"
                         class="px-4 py-2 bg-purple-50 hover:bg-purple-100 text-purple-950 font-black text-xs rounded-xl transition">
                         ➕ Nouvelle Inscription
                     </a>

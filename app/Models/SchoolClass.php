@@ -42,6 +42,14 @@ class SchoolClass extends Model
         return $this->hasMany(Enrollment::class, 'class_id');
     }
 
+    public function students(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Student::class, 'enrollments', 'class_id', 'student_id')
+            ->whereIn('enrollments.status', ['VALIDE', 'EN_ATTENTE'])
+            ->orderBy('students.last_name')
+            ->orderBy('students.first_name');
+    }
+
     public function evaluations(): HasMany
     {
         return $this->hasMany(Evaluation::class, 'class_id');
@@ -109,6 +117,19 @@ class SchoolClass extends Model
     public function isLycee(): bool
     {
         return $this->level?->cycle?->isLycee() ?? false;
+    }
+
+    public function isSecondary(): bool
+    {
+        return $this->isCollege() || $this->isLycee();
+    }
+
+    /**
+     * Barème par défaut : /10 pour Maternelle & Primaire, /20 pour Collège & Lycée.
+     */
+    public function defaultMaxScore(): float
+    {
+        return $this->isSemesterBased() ? 20.0 : 10.0;
     }
 
     public function signatureTitle(): string

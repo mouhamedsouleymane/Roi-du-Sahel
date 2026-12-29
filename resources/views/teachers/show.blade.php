@@ -38,14 +38,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-8 animate-fade-in-up">
 
-            {{-- Notifications --}}
-            @if (session('status'))
-                <div
-                    class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             {{-- Stat Cards --}}
             @php
@@ -142,36 +134,44 @@
                         <div class="md:col-span-2 lg:col-span-3 pt-3 border-t border-slate-100">
                             <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
                                 Cycle(s) & Niveaux d'Enseignement Autorisés</div>
+                            @php
+                                $displayCycles = $teacher->cycles->isNotEmpty()
+                                    ? $teacher->cycles
+                                    : ($teacher->cycle
+                                        ? collect([$teacher->cycle])
+                                        : $teacher->assignments->pluck('schoolClass.level.cycle')->filter()->unique('id')->values());
+
+                                $displayLevels = $teacher->levels->isNotEmpty()
+                                    ? $teacher->levels
+                                    : $teacher->assignments->pluck('schoolClass.level')->filter()->unique('id')->sortBy('order_index')->values();
+                            @endphp
                             <div class="flex flex-wrap items-center gap-2">
-                                @if ($teacher->cycles->isNotEmpty())
-                                    @foreach ($teacher->cycles as $cyc)
+                                @if ($displayCycles->isEmpty() && $displayLevels->isEmpty())
+                                    <span class="text-xs text-slate-400 font-semibold italic">Aucun cycle ni niveau assigné</span>
+                                @else
+                                    @foreach ($displayCycles as $cyc)
                                         <span
                                             class="px-2.5 py-1 rounded-xl bg-purple-100 text-purple-950 font-black text-xs border border-purple-200">
                                             🏛️ {{ $cyc->name }}
                                         </span>
                                     @endforeach
-                                @elseif($teacher->cycle)
-                                    <span
-                                        class="px-2.5 py-1 rounded-xl bg-purple-100 text-purple-950 font-black text-xs border border-purple-200">
-                                        🏛️ {{ $teacher->cycle->name }}
-                                    </span>
-                                @endif
 
-                                @if ($teacher->levels->isNotEmpty())
-                                    @foreach ($teacher->levels as $lvl)
+                                    @if ($displayLevels->isNotEmpty())
+                                        @foreach ($displayLevels as $lvl)
+                                            <span
+                                                class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 font-bold text-xs border border-amber-200">
+                                                📖 {{ $lvl->name }}
+                                            </span>
+                                        @endforeach
+                                    @elseif($teacher->is_polyvalent)
                                         <span
-                                            class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 font-bold text-xs border border-amber-200">
-                                            📖 {{ $lvl->name }}
+                                            class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 font-bold text-xs border border-emerald-200">
+                                            🌟 Enseignant Polyvalent (Toutes les matières du niveau assigné)
                                         </span>
-                                    @endforeach
-                                @elseif($teacher->is_polyvalent)
-                                    <span
-                                        class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 font-bold text-xs border border-emerald-200">
-                                        🌟 Enseignant Polyvalent (Toutes les matières du niveau assigné)
-                                    </span>
-                                @else
-                                    <span class="text-xs text-slate-400 font-semibold italic">Tous les niveaux du
-                                        cycle</span>
+                                    @else
+                                        <span class="text-xs text-slate-400 font-semibold italic">Tous les niveaux du
+                                            cycle</span>
+                                    @endif
                                 @endif
                             </div>
                         </div>
@@ -205,21 +205,41 @@
                             </a>
                         @endif
                     </div>
-                    <div class="p-5 space-y-2">
-                        @forelse ($teacher->assignments as $asn)
-                            <div
-                                class="flex items-center justify-between px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-200 hover:border-indigo-200 transition">
-                                <div>
-                                    <div class="font-black text-slate-900 text-xs">{{ $asn->schoolClass->name }}</div>
-                                    <div class="text-[10px] text-slate-500 font-semibold">
-                                        {{ $asn->schoolClass->level->cycle->name ?? '' }} &bull;
-                                        {{ $asn->schoolClass->level->name ?? '' }}
-                                    </div>
+                    <div class="p-5 space-y-4">
+                        @php
+                            $sortedAssignments = $teacher->assignments->sortBy(fn ($a) => [
+                                $a->schoolClass?->level?->cycle?->pedagogicalOrder() ?? 99,
+                                $a->schoolClass?->level?->order_index ?? 999,
+                                $a->schoolClass?->name ?? '',
+                                $a->subject?->name ?? '',
+                            ]);
+                            $assignmentsByLevel = $sortedAssignments->groupBy(
+                                fn ($a) => ($a->schoolClass?->level?->cycle?->name ?? 'Autre').' — '.($a->schoolClass?->level?->name ?? 'Niveau')
+                            );
+                        @endphp
+                        @forelse ($assignmentsByLevel as $levelGroupLabel => $levelAssignments)
+                            <div class="space-y-2">
+                                <div class="text-[11px] font-black uppercase tracking-wider text-indigo-900 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100 flex items-center justify-between">
+                                    <span>📖 {{ $levelGroupLabel }}</span>
+                                    <span class="text-[10px] font-bold text-indigo-700">{{ $levelAssignments->groupBy('class_id')->count() }} classe(s)</span>
                                 </div>
-                                <span
-                                    class="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">
-                                    {{ $asn->subject->name }}
-                                </span>
+                                <div class="space-y-1.5 pl-1">
+                                    @foreach ($levelAssignments->groupBy('class_id') as $classAssignments)
+                                        @php $cls = $classAssignments->first()->schoolClass; @endphp
+                                        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-200 hover:border-indigo-200 transition">
+                                            <a href="{{ $cls ? route('classes.show', $cls) : '#' }}" class="font-black text-slate-900 hover:text-purple-900 text-xs">
+                                                🏫 {{ $cls?->name ?? '—' }}
+                                            </a>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                @foreach ($classAssignments as $asn)
+                                                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200/70">
+                                                        {{ $asn->subject->name ?? '—' }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
                         @empty
                             <div class="text-center py-8 text-xs text-slate-400 font-bold italic">
@@ -240,47 +260,54 @@
                             <p class="text-xs text-slate-500 font-semibold mt-0.5">{{ $scheduleCount }} créneau(x)
                                 programmé(s)</p>
                         </div>
-                        <a href="{{ route('schedules.index') }}"
+                        <a href="{{ route('schedules.index', ['view_type' => 'teacher', 'teacher_id' => $teacher->id]) }}"
                             class="text-[11px] font-black text-amber-700 hover:underline px-2 py-1">
                             Emploi du temps →
                         </a>
                     </div>
-                    <div class="p-5 space-y-2">
+                    <div class="p-5 space-y-4">
                         @php
                             $dayOrder = [
-                                'Lundi' => 1,
-                                'Mardi' => 2,
-                                'Mercredi' => 3,
-                                'Jeudi' => 4,
-                                'Vendredi' => 5,
-                                'Samedi' => 6,
+                                'LUNDI' => 1,
+                                'MARDI' => 2,
+                                'MERCREDI' => 3,
+                                'JEUDI' => 4,
+                                'VENDREDI' => 5,
+                                'SAMEDI' => 6,
+                            ];
+                            $dayLabels = [
+                                'LUNDI' => 'Lundi',
+                                'MARDI' => 'Mardi',
+                                'MERCREDI' => 'Mercredi',
+                                'JEUDI' => 'Jeudi',
+                                'VENDREDI' => 'Vendredi',
+                                'SAMEDI' => 'Samedi',
                             ];
                             $sortedSchedules = $teacher->schedules->sortBy([
-                                fn($s) => $dayOrder[$s->day_of_week] ?? 7,
-                                fn($s) => $s->start_time,
+                                fn ($s) => $dayOrder[strtoupper(trim((string) $s->day_of_week))] ?? 7,
+                                fn ($s) => $s->start_time,
                             ]);
+                            $schedulesByDay = $sortedSchedules->groupBy(fn ($s) => strtoupper(trim((string) $s->day_of_week)));
                         @endphp
-                        @forelse ($sortedSchedules as $sch)
-                            <div
-                                class="flex items-center justify-between px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-200 hover:border-amber-200 transition">
-                                <div>
-                                    <div class="font-black text-slate-900 text-xs flex items-center gap-1.5">
-                                        <span
-                                            class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-black">
-                                            {{ $sch->day_of_week }}
-                                        </span>
-                                        {{ substr($sch->start_time, 0, 5) }} – {{ substr($sch->end_time, 0, 5) }}
-                                    </div>
-                                    <div class="text-[10px] text-slate-500 font-semibold mt-0.5">
-                                        {{ $sch->schoolClass->name ?? '—' }} &bull; {{ $sch->subject->name ?? '—' }}
-                                    </div>
+                        @forelse ($schedulesByDay as $dayKey => $daySchedules)
+                            <div class="space-y-1.5">
+                                <div class="text-[11px] font-black uppercase tracking-wider text-amber-900 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200/70 flex items-center justify-between">
+                                    <span>📅 {{ $dayLabels[$dayKey] ?? $dayKey }}</span>
+                                    <span class="text-[10px] font-bold text-amber-700">{{ $daySchedules->count() }} créneau(x)</span>
                                 </div>
-                                @if ($sch->room_number)
-                                    <span
-                                        class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700">
-                                        Salle {{ $sch->room_number }}
-                                    </span>
-                                @endif
+                                <div class="space-y-1.5 pl-1">
+                                    @foreach ($daySchedules as $sch)
+                                        <div class="flex items-center justify-between px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 hover:border-amber-200 transition">
+                                            <div class="flex items-center gap-2">
+                                                <span class="px-2 py-0.5 rounded-md bg-purple-100 text-purple-900 text-[10px] font-black whitespace-nowrap">
+                                                    {{ substr($sch->start_time, 0, 5) }} – {{ substr($sch->end_time, 0, 5) }}
+                                                </span>
+                                                <span class="font-black text-slate-900 text-xs">{{ $sch->schoolClass->name ?? '—' }}</span>
+                                            </div>
+                                            <span class="text-[10px] font-bold text-slate-600">{{ $sch->subject->name ?? '—' }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
                         @empty
                             <div class="text-center py-8 text-xs text-slate-400 font-bold italic">

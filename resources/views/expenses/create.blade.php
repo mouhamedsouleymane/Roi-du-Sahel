@@ -16,7 +16,7 @@
     </x-slot>
 
     <div class="py-6 min-h-screen bg-slate-50">
-        <div class="w-full max-w-2xl mx-auto px-4 sm:px-6">
+        <div class="w-full px-4 sm:px-6 lg:px-8">
 
             @if ($errors->any())
                 <div class="bg-red-50 border-l-4 border-red-500 text-red-900 p-4 rounded-xl mb-4">

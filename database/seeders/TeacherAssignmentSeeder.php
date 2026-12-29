@@ -54,7 +54,7 @@ class TeacherAssignmentSeeder extends Seeder
                 $matricule = $titulairesMap[$className] ?? null;
                 $educatrice = $matricule ? ($teachersByMatricule[$matricule] ?? null) : null;
                 if (! $educatrice) {
-                    $educatrice = Teacher::where('cycle_id', 1)->first() ?? $teachers['Primaire'] ?? null;
+                    $educatrice = Teacher::whereHas('cycle', fn ($q) => $q->where('code', 'MATERNELLE'))->first() ?? $teachers['Maternelle'] ?? null;
                 }
 
                 if ($educatrice) {
@@ -74,7 +74,7 @@ class TeacherAssignmentSeeder extends Seeder
                 $matricule = $titulairesMap[$className] ?? null;
                 $instituteur = $matricule ? ($teachersByMatricule[$matricule] ?? null) : null;
                 if (! $instituteur) {
-                    $instituteur = Teacher::where('cycle_id', 2)->first() ?? $teachers['Primaire'] ?? null;
+                    $instituteur = Teacher::whereHas('cycle', fn ($q) => $q->where('code', 'PRIMAIRE'))->first() ?? $teachers['Primaire'] ?? null;
                 }
 
                 if ($instituteur) {

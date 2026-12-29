@@ -7,9 +7,11 @@ use App\Models\Cycle;
 use App\Models\Enrollment;
 use App\Models\FeeStructure;
 use App\Models\FeeType;
+use App\Models\Guardian;
 use App\Models\Invoice;
 use App\Models\Level;
 use App\Models\SchoolClass;
+use App\Models\Student;
 use App\Services\EnrollmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -124,6 +126,47 @@ class EnrollmentController extends Controller
     {
         $activeYear = AcademicYear::getActive();
         $preselectedClassId = $request->query('class_id');
+        $preselectedStudentId = $request->query('student_id');
+        $preselectedGuardianId = $request->query('guardian_id');
+
+        $existingStudent = $preselectedStudentId
+            ? Student::with(['guardians'])->find($preselectedStudentId)
+            : null;
+
+        $existingGuardian = $existingStudent?->guardians?->first()
+            ?? ($preselectedGuardianId ? Guardian::with('students')->find($preselectedGuardianId) : null);
+
+        $guardiansCatalog = Guardian::with(['students:id,matricule,first_name,last_name,gender,birth_date,birth_place,blood_group,previous_school,medical_notes'])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get()
+            ->map(function (Guardian $g): array {
+                return [
+                    'id' => $g->id,
+                    'first_name' => $g->first_name ?? '',
+                    'last_name' => $g->last_name ?? '',
+                    'relationship' => $g->relationship ?? 'TUTEUR_LEGAL',
+                    'profession' => $g->profession ?? '',
+                    'phone_primary' => $g->phone_primary ?? '',
+                    'phone_secondary' => $g->phone_secondary ?? '',
+                    'email' => $g->email ?? '',
+                    'city' => $g->city ?? 'Niamey',
+                    'address' => $g->address ?? '',
+                    'students' => $g->students->map(fn (Student $st): array => [
+                        'id' => $st->id,
+                        'matricule' => $st->matricule ?? '',
+                        'first_name' => $st->first_name ?? '',
+                        'last_name' => $st->last_name ?? '',
+                        'gender' => $st->gender ?? 'M',
+                        'birth_date' => $st->birth_date ? $st->birth_date->format('Y-m-d') : '',
+                        'birth_place' => $st->birth_place ?? '',
+                        'blood_group' => $st->blood_group ?? '',
+                        'previous_school' => $st->previous_school ?? '',
+                        'medical_notes' => $st->medical_notes ?? '',
+                    ])->values()->all(),
+                ];
+            })
+            ->values();
 
         $cycles = Cycle::with(['levels' => function ($q) {
             $q->orderBy('order_index');
@@ -188,7 +231,10 @@ class EnrollmentController extends Controller
             'levels',
             'activeYear',
             'preselectedClassId',
-            'feeMap'
+            'feeMap',
+            'existingStudent',
+            'existingGuardian',
+            'guardiansCatalog'
         ));
     }
 
@@ -198,6 +244,9 @@ class EnrollmentController extends Controller
     public function store(Request $request, EnrollmentService $enrollmentService): RedirectResponse
     {
         $validated = $request->validate([
+            'student_id' => 'nullable|exists:students,id',
+            'guardian_id' => 'nullable|exists:guardians,id',
+
             // Student data (champs obligatoires issus du format Excel : nom, prénom, genre, date de naissance)
             'first_name' => 'required|string|max:125',
             'last_name' => 'required|string|max:125',
@@ -263,7 +312,9 @@ class EnrollmentController extends Controller
             notes: $validated['notes'] ?? null,
             paymentMethod: $validated['payment_method'] ?? 'ESPECES',
             customAmountPaid: isset($validated['amount_paid']) ? (float) $validated['amount_paid'] : null,
-            paymentReference: $validated['payment_reference'] ?? null
+            paymentReference: $validated['payment_reference'] ?? null,
+            existingStudentId: ! empty($validated['student_id']) ? (int) $validated['student_id'] : null,
+            existingGuardianId: ! empty($validated['guardian_id']) ? (int) $validated['guardian_id'] : null
         );
 
         return redirect()->route('enrollments.receipt', $enrollment->id)

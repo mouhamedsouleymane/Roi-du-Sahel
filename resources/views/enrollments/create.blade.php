@@ -29,16 +29,100 @@
                 levels: {{ Js::from($levels) }},
                 classes: {{ Js::from($classes) }},
                 feeMap: {{ Js::from($feeMap) }},
-            
+                guardiansCatalog: {{ Js::from($guardiansCatalog ?? []) }},
+
+                selectedGuardianId: '{{ old('guardian_id', $existingGuardian?->id ?? '') }}',
+                selectedStudentId: '{{ old('student_id', $existingStudent?->id ?? '') }}',
+                existingStudentMatricule: '{{ $existingStudent?->matricule ?? '' }}',
+
+                lastName: {{ Js::from(old('last_name', $existingStudent?->last_name ?? '')) }},
+                firstName: {{ Js::from(old('first_name', $existingStudent?->first_name ?? '')) }},
+                gender: '{{ old('gender', $existingStudent?->gender ?? 'M') }}',
+                birthDate: '{{ old('birth_date', $existingStudent?->birth_date ? $existingStudent->birth_date->format('Y-m-d') : '') }}',
+                birthPlace: {{ Js::from(old('birth_place', $existingStudent?->birth_place ?? '')) }},
+                bloodGroup: '{{ old('blood_group', $existingStudent?->blood_group ?? '') }}',
+                previousSchool: {{ Js::from(old('previous_school', $existingStudent?->previous_school ?? '')) }},
+                medicalNotes: {{ Js::from(old('medical_notes', $existingStudent?->medical_notes ?? '')) }},
+
+                guardianLastName: {{ Js::from(old('guardian_last_name', $existingGuardian?->last_name ?? '')) }},
+                guardianFirstName: {{ Js::from(old('guardian_first_name', $existingGuardian?->first_name ?? '')) }},
+                relationship: '{{ old('relationship', $existingGuardian?->relationship ?? 'TUTEUR_LEGAL') }}',
+                guardianProfession: {{ Js::from(old('guardian_profession', $existingGuardian?->profession ?? '')) }},
+                phonePrimary: {{ Js::from(old('phone_primary', $existingGuardian?->phone_primary ?? '')) }},
+                phoneSecondary: {{ Js::from(old('phone_secondary', $existingGuardian?->phone_secondary ?? '')) }},
+                guardianEmail: {{ Js::from(old('guardian_email', $existingGuardian?->email ?? '')) }},
+                guardianCity: {{ Js::from(old('guardian_city', $existingGuardian?->city ?? 'Niamey')) }},
+                address: {{ Js::from(old('address', $existingGuardian?->address ?? '')) }},
+
                 selectedCycleId: '{{ old('cycle_id', '') }}',
                 selectedLevelId: '{{ old('level_id', '') }}',
                 selectedClassId: '{{ old('class_id', $preselectedClassId ?? '') }}',
-                selectedType: '{{ old('type', 'NOUVEAU') }}',
-            
+                selectedType: '{{ old('type', $existingStudent ? 'REINSCRIPTION' : 'NOUVEAU') }}',
+
                 amountPaid: '{{ old('amount_paid', '') }}',
                 minInscriptionFee: 0,
                 scolariteAnnuelle: 0,
                 tranche1Fee: 0,
+
+                get selectedGuardianChildren() {
+                    if (!this.selectedGuardianId) return [];
+                    const g = this.guardiansCatalog.find(item => String(item.id) === String(this.selectedGuardianId));
+                    return g ? (g.students || []) : [];
+                },
+
+                onGuardianSelect(guardianId) {
+                    this.selectedGuardianId = guardianId || '';
+                    if (!guardianId) return;
+
+                    const g = this.guardiansCatalog.find(item => String(item.id) === String(guardianId));
+                    if (!g) return;
+
+                    this.guardianLastName = g.last_name || '';
+                    this.guardianFirstName = g.first_name || '';
+                    this.relationship = g.relationship || 'TUTEUR_LEGAL';
+                    this.guardianProfession = g.profession || '';
+                    this.phonePrimary = g.phone_primary || '';
+                    this.phoneSecondary = g.phone_secondary || '';
+                    this.guardianEmail = g.email || '';
+                    this.guardianCity = g.city || 'Niamey';
+                    this.address = g.address || '';
+
+                    // Si un seul enfant est rattaché à ce parent et qu'aucun élève n'est encore saisi, on propose de le sélectionner
+                    if (!this.selectedStudentId && g.students && g.students.length === 1 && !this.lastName && !this.firstName) {
+                        this.onExistingStudentSelect(String(g.students[0].id));
+                    }
+                },
+
+                onExistingStudentSelect(studentId) {
+                    this.selectedStudentId = studentId || '';
+                    if (!studentId) {
+                        this.existingStudentMatricule = '';
+                        return;
+                    }
+
+                    const child = this.selectedGuardianChildren.find(s => String(s.id) === String(studentId));
+                    if (!child) return;
+
+                    this.existingStudentMatricule = child.matricule || '';
+                    this.lastName = child.last_name || '';
+                    this.firstName = child.first_name || '';
+                    this.gender = child.gender || 'M';
+                    this.birthDate = child.birth_date || '';
+                    this.birthPlace = child.birth_place || '';
+                    this.bloodGroup = child.blood_group || '';
+                    this.previousSchool = child.previous_school || '';
+                    this.medicalNotes = child.medical_notes || '';
+                    this.selectedType = 'REINSCRIPTION';
+                    this.updateFees(true);
+                },
+
+                clearExistingSelection() {
+                    this.selectedGuardianId = '';
+                    this.selectedStudentId = '';
+                    this.existingStudentMatricule = '';
+                    this.selectedType = 'NOUVEAU';
+                    this.updateFees(true);
+                },
             
                 init() {
                     if (this.selectedClassId) {
@@ -141,6 +225,69 @@
             }">
                 <form method="POST" action="{{ route('enrollments.store') }}" class="space-y-8">
                     @csrf
+                    <input type="hidden" name="student_id" :value="selectedStudentId">
+                    <input type="hidden" name="guardian_id" :value="selectedGuardianId">
+
+                    <!-- 0. Pré-remplissage rapide (Réinscription / Parent existant) -->
+                    <div class="p-5 rounded-2xl bg-gradient-to-r from-purple-50 via-indigo-50/60 to-amber-50/40 border border-purple-200/80 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg">🔄</span>
+                                <div>
+                                    <div class="text-xs font-black text-purple-950 uppercase tracking-wider">
+                                        Réinscription / Récupération Automatique par Parent
+                                    </div>
+                                    <p class="text-[11px] font-semibold text-slate-500">
+                                        Sélectionnez un parent existant pour remplir automatiquement ses coordonnées et choisir un enfant à réinscrire.
+                                    </p>
+                                </div>
+                            </div>
+                            <template x-if="selectedStudentId">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-900 text-amber-300 text-[11px] font-black shadow-xs">
+                                    <span>🎓 Réinscription</span>
+                                    <span x-show="existingStudentMatricule" x-text="'· ' + existingStudentMatricule"></span>
+                                </span>
+                            </template>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="lookup_guardian_id"
+                                    class="block text-[11px] font-black text-slate-600 uppercase tracking-wider mb-1.5">
+                                    Parent / Tuteur Existant (ID, Nom ou Téléphone)
+                                </label>
+                                <select id="lookup_guardian_id"
+                                    x-model="selectedGuardianId"
+                                    @change="onGuardianSelect($event.target.value)"
+                                    class="w-full text-xs font-bold border-purple-300 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500 bg-white">
+                                    <option value="">-- Nouveau parent (saisie manuelle) --</option>
+                                    @foreach ($guardiansCatalog ?? [] as $g)
+                                        <option value="{{ $g['id'] }}" {{ (string) old('guardian_id', $existingGuardian?->id ?? '') === (string) $g['id'] ? 'selected' : '' }}>
+                                            #{{ $g['id'] }} — {{ trim($g['last_name'] . ' ' . $g['first_name']) }} ({{ $g['phone_primary'] }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div x-show="selectedGuardianChildren.length > 0" x-cloak>
+                                <label for="lookup_student_id"
+                                    class="block text-[11px] font-black text-slate-600 uppercase tracking-wider mb-1.5">
+                                    Enfant Rattaché à Réinscrire (Optionnel)
+                                </label>
+                                <select id="lookup_student_id"
+                                    x-model="selectedStudentId"
+                                    @change="onExistingStudentSelect($event.target.value)"
+                                    class="w-full text-xs font-bold border-purple-300 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500 bg-white">
+                                    <option value="">-- Nouvel enfant de ce parent --</option>
+                                    <template x-for="st in selectedGuardianChildren" :key="st.id">
+                                        <option :value="st.id" :selected="String(selectedStudentId) === String(st.id)"
+                                            x-text="st.last_name + ' ' + st.first_name + (st.matricule ? ' (' + st.matricule + ')' : '')">
+                                        </option>
+                                    </template>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- 1. État Civil & Identité de l'Élève -->
                     <div>
@@ -157,7 +304,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Nom
                                     de Famille *</label>
                                 <input type="text" id="last_name" name="last_name" required
-                                    value="{{ old('last_name') }}" placeholder="ex: Moussa"
+                                    x-model="lastName" placeholder="ex: Moussa"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('last_name')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -169,7 +316,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Prénom(s)
                                     *</label>
                                 <input type="text" id="first_name" name="first_name" required
-                                    value="{{ old('first_name') }}" placeholder="ex: Souleymane"
+                                    x-model="firstName" placeholder="ex: Souleymane"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('first_name')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -180,12 +327,10 @@
                                 <label for="gender"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Genre
                                     / Sexe *</label>
-                                <select id="gender" name="gender" required
+                                <select id="gender" name="gender" required x-model="gender"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                                    <option value="M" {{ old('gender', 'M') === 'M' ? 'selected' : '' }}>Masculin
-                                        (Garçon)</option>
-                                    <option value="F" {{ old('gender') === 'F' ? 'selected' : '' }}>Féminin
-                                        (Fille)</option>
+                                    <option value="M">Masculin (Garçon)</option>
+                                    <option value="F">Féminin (Fille)</option>
                                 </select>
                                 @error('gender')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -197,7 +342,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Date
                                     de Naissance *</label>
                                 <input type="date" id="birth_date" name="birth_date" required
-                                    value="{{ old('birth_date') }}"
+                                    x-model="birthDate"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('birth_date')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -209,7 +354,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lieu
                                     de Naissance (Optionnel)</label>
                                 <input type="text" id="birth_place" name="birth_place"
-                                    value="{{ old('birth_place') }}" placeholder="ex: Niamey, Commune 1"
+                                    x-model="birthPlace" placeholder="ex: Niamey, Commune 1"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('birth_place')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -220,13 +365,11 @@
                                 <label for="blood_group"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Groupe
                                     Sanguin (Optionnel)</label>
-                                <select id="blood_group" name="blood_group"
+                                <select id="blood_group" name="blood_group" x-model="bloodGroup"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                                     <option value="">-- Non renseigné --</option>
                                     @foreach (['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as $bg)
-                                        <option value="{{ $bg }}"
-                                            {{ old('blood_group') === $bg ? 'selected' : '' }}>{{ $bg }}
-                                        </option>
+                                        <option value="{{ $bg }}">{{ $bg }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -236,7 +379,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">École
                                     de provenance (Optionnel)</label>
                                 <input type="text" id="previous_school" name="previous_school"
-                                    value="{{ old('previous_school') }}" placeholder="ex: CSP Les Champions"
+                                    x-model="previousSchool" placeholder="ex: CSP Les Champions"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             </div>
 
@@ -244,9 +387,9 @@
                                 <label for="medical_notes"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Notes
                                     Médicales & Allergies (Optionnel)</label>
-                                <textarea id="medical_notes" name="medical_notes" rows="2"
+                                <textarea id="medical_notes" name="medical_notes" rows="2" x-model="medicalNotes"
                                     placeholder="Asthme, allergies alimentaires, restriction sportive..."
-                                    class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">{{ old('medical_notes') }}</textarea>
+                                    class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500"></textarea>
                             </div>
                         </div>
                     </div>
@@ -266,7 +409,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Nom
                                     du Tuteur *</label>
                                 <input type="text" id="guardian_last_name" name="guardian_last_name" required
-                                    value="{{ old('guardian_last_name') }}" placeholder="ex: Souley"
+                                    x-model="guardianLastName" placeholder="ex: Souley"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('guardian_last_name')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -278,7 +421,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Prénom(s)
                                     du Tuteur (Optionnel)</label>
                                 <input type="text" id="guardian_first_name" name="guardian_first_name"
-                                    value="{{ old('guardian_first_name') }}" placeholder="ex: Moussa"
+                                    x-model="guardianFirstName" placeholder="ex: Moussa"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('guardian_first_name')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -289,19 +432,13 @@
                                 <label for="relationship"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Lien
                                     de Parenté (Optionnel)</label>
-                                <select id="relationship" name="relationship"
+                                <select id="relationship" name="relationship" x-model="relationship"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                                    <option value="TUTEUR_LEGAL"
-                                        {{ old('relationship', 'TUTEUR_LEGAL') === 'TUTEUR_LEGAL' ? 'selected' : '' }}>Tuteur Légal
-                                    </option>
-                                    <option value="PERE" {{ old('relationship') === 'PERE' ? 'selected' : '' }}>Père
-                                    </option>
-                                    <option value="MERE" {{ old('relationship') === 'MERE' ? 'selected' : '' }}>Mère
-                                    </option>
-                                    <option value="ONCLE" {{ old('relationship') === 'ONCLE' ? 'selected' : '' }}>
-                                        Oncle / Tante</option>
-                                    <option value="AUTRE" {{ old('relationship') === 'AUTRE' ? 'selected' : '' }}>
-                                        Autre proche</option>
+                                    <option value="TUTEUR_LEGAL">Tuteur Légal</option>
+                                    <option value="PERE">Père</option>
+                                    <option value="MERE">Mère</option>
+                                    <option value="ONCLE">Oncle / Tante</option>
+                                    <option value="AUTRE">Autre proche</option>
                                 </select>
                             </div>
 
@@ -310,7 +447,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Profession
                                     du Tuteur</label>
                                 <input type="text" id="guardian_profession" name="guardian_profession"
-                                    value="{{ old('guardian_profession') }}"
+                                    x-model="guardianProfession"
                                     placeholder="ex: Commerçant, Enseignant, Cadre…"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             </div>
@@ -320,7 +457,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Téléphone
                                     Principal (Portail Parent) *</label>
                                 <input type="text" id="phone_primary" name="phone_primary" required
-                                    value="{{ old('phone_primary') }}" placeholder="+227 90 12 34 56"
+                                    x-model="phonePrimary" placeholder="+227 90 12 34 56"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                                 @error('phone_primary')
                                     <span class="text-xs text-red-600 mt-1 block font-bold">{{ $message }}</span>
@@ -332,7 +469,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Téléphone
                                     Secondaire</label>
                                 <input type="text" id="phone_secondary" name="phone_secondary"
-                                    value="{{ old('phone_secondary') }}" placeholder="+227 96 12 34 56"
+                                    x-model="phoneSecondary" placeholder="+227 96 12 34 56"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             </div>
 
@@ -341,7 +478,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Email
                                     du Tuteur</label>
                                 <input type="email" id="guardian_email" name="guardian_email"
-                                    value="{{ old('guardian_email') }}" placeholder="parent@example.com"
+                                    x-model="guardianEmail" placeholder="parent@example.com"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             </div>
 
@@ -350,7 +487,7 @@
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Ville
                                     de Résidence</label>
                                 <input type="text" id="guardian_city" name="guardian_city"
-                                    value="{{ old('guardian_city', 'Niamey') }}" placeholder="Niamey"
+                                    x-model="guardianCity" placeholder="Niamey"
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             </div>
 
@@ -358,7 +495,7 @@
                                 <label for="address"
                                     class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Adresse
                                     Complète / Quartier</label>
-                                <input type="text" id="address" name="address" value="{{ old('address') }}"
+                                <input type="text" id="address" name="address" x-model="address"
                                     placeholder="Quartier Plateau, Rue..."
                                     class="w-full text-sm font-bold border-slate-200 rounded-2xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             </div>

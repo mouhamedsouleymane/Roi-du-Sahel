@@ -6,10 +6,12 @@
                     <span class="text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-purple-100 text-purple-900">
                         {{ $cycle->name }}
                     </span>
-                    <span class="text-xs text-slate-400 font-bold">Ordre : {{ $level->order_index }}</span>
+                    <span class="text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                        {{ $level->code }}
+                    </span>
                 </div>
                 <h2 class="font-black text-2xl text-purple-950 leading-tight mt-1">
-                    📖 Niveau : {{ $level->name }} ({{ $level->code }})
+                    📖 Niveau : {{ $level->name }}
                 </h2>
             </div>
             <div class="flex items-center gap-3">
@@ -23,19 +25,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-8 animate-fade-in-up">
 
-            {{-- Notifications --}}
-            @if(session('status'))
-                <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>⚠️</span>
-                    <span>{{ session('error') }}</span>
-                </div>
-            @endif
 
             {{-- Stat Cards du Niveau --}}
             @php
@@ -238,7 +227,7 @@
                          x-transition:leave="transition ease-in duration-150"
                          x-transition:leave-start="opacity-100"
                          x-transition:leave-end="opacity-0"
-                         class="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
+                         class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
                         
                         <div @click.away="editModalOpen = false"
                              x-show="editModalOpen"
@@ -312,12 +301,17 @@
                     <div>
                         <h3 class="text-base font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                             <span>🏫</span> Classes rattachées au niveau ({{ $level->classes->count() }})
+                            @if($activeYear ?? null)
+                                <span class="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-900 normal-case">
+                                    📅 {{ $activeYear->name }}
+                                </span>
+                            @endif
                         </h3>
                         <p class="text-xs text-slate-500 font-semibold mt-0.5">
                             Groupes scolaires actifs appliquant ce barème
                         </p>
                     </div>
-                    <a href="{{ route('classes.create') }}" class="px-3 py-1.5 text-xs font-black bg-purple-900 text-white rounded-xl shadow-xs hover:bg-purple-800 transition">
+                    <a href="{{ route('classes.create', ['level_id' => $level->id]) }}" class="px-3 py-1.5 text-xs font-black bg-purple-900 text-white rounded-xl shadow-xs hover:bg-purple-800 transition">
                         ➕ Créer une classe
                     </a>
                 </div>

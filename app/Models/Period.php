@@ -48,19 +48,67 @@ class Period extends Model
     }
 
     /**
+     * Indique si la période n'a pas encore débuté.
+     */
+    public function isUpcoming(): bool
+    {
+        return ! $this->is_closed && $this->start_date !== null && today()->lt($this->start_date->copy()->startOfDay());
+    }
+
+    /**
+     * Indique si ladate du jour se situe dans la période ouverte.
+     */
+    public function isCurrent(): bool
+    {
+        return ! $this->is_closed && ! $this->isUpcoming() && ! $this->hasEnded();
+    }
+
+    /**
+     * Retourne le libellé et les classes CSS du badge d'état réel de la période.
+     *
+     * @return array{label: string, badge_class: string}
+     */
+    public function statusMeta(): array
+    {
+        if ($this->is_closed) {
+            return ['label' => '🔒 Clôturé', 'badge_class' => 'bg-red-100 text-red-700'];
+        }
+
+        if ($this->isUpcoming()) {
+            return ['label' => '⏳ À venir', 'badge_class' => 'bg-slate-200 text-slate-700'];
+        }
+
+        if ($this->hasEnded()) {
+            return ['label' => '⚠️ Terminé · À clôturer', 'badge_class' => 'bg-amber-100 text-amber-800'];
+        }
+
+        return ['label' => '✅ En cours', 'badge_class' => 'bg-emerald-100 text-emerald-800'];
+    }
+
+    /**
      * Get the currently active (open) period for a given academic year.
      */
     public static function getActive(int $academicYearId, ?string $type = null): ?static
     {
-        $query = static::where('academic_year_id', $academicYearId)
-            ->where('is_closed', false)
-            ->orderBy('order');
+        $baseQuery = static::where('academic_year_id', $academicYearId)
+            ->where('is_closed', false);
 
         if ($type) {
-            $query->where('type', $type);
+            $baseQuery->where('type', $type);
         }
 
-        return $query->first();
+        $today = today()->toDateString();
+        $current = (clone $baseQuery)
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
+            ->orderBy('order')
+            ->first();
+
+        if ($current) {
+            return $current;
+        }
+
+        return $baseQuery->orderBy('order')->first();
     }
 
     /**

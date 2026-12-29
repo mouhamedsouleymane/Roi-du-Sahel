@@ -7,7 +7,7 @@
                     <span>Registre des Inscriptions par Niveau</span>
                 </h2>
                 <p class="text-xs font-bold text-slate-500 mt-1">
-                    Année scolaire active : <span
+                    {{ \App\Models\AcademicYear::isViewingArchive() ? 'Année consultée (Archive)' : 'Année scolaire active' }} : <span
                         class="text-purple-950 font-extrabold">{{ $activeYear?->name ?? 'Non définie' }}</span> •
                     Répartition par cycle et niveau d'enseignement
                 </p>
@@ -31,13 +31,6 @@
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6">
 
             <!-- Flash Status Message -->
-            @if (session('status'))
-                <div
-                    class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-xs">
-                    <span class="text-lg">✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             <!-- 4 Cartes Statistiques Globales -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -168,10 +161,6 @@
                     </div>
 
                     <div class="flex items-center gap-2">
-                        <button type="submit"
-                            class="flex-1 py-2.5 px-4 bg-purple-900 hover:bg-purple-800 text-amber-300 font-extrabold text-xs uppercase tracking-wider rounded-2xl shadow-md transition">
-                            🔍 Filtrer
-                        </button>
                         @if ($search || $levelId || $classId || $type || $status || $cycleId)
                             <a href="{{ route('enrollments.index') }}"
                                 class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-2xl transition"
@@ -209,7 +198,6 @@
                                         class="bg-slate-50/80 text-[11px] font-black text-slate-500 uppercase tracking-wider">
 
                                         <th class="px-6 py-3 text-left">Élève</th>
-                                        <th class="px-6 py-3 text-left">Classe</th>
                                         <th class="px-6 py-3 text-left">Type & Date</th>
                                         <th class="px-6 py-3 text-center">Statut</th>
                                         <th class="px-6 py-3 text-right">Actions</th>
@@ -231,19 +219,8 @@
                                                             {{ $enrollment->student->last_name }}
                                                             {{ $enrollment->student->first_name }}
                                                         </a>
-                                                        <div class="text-xs text-slate-400 font-bold font-mono">
-                                                            {{ $enrollment->enrollment_number }} • {{ $enrollment->student->matricule }}
-                                                        </div>
                                                     </div>
                                                 </div>
-                                            </td>
-
-                                            <!-- Classe -->
-                                            <td class="px-6 py-4 whitespace-nowrap">
-                                                <span
-                                                    class="px-3 py-1 rounded-xl text-xs font-extrabold bg-purple-100 text-purple-900 border border-purple-200">
-                                                    {{ $enrollment->schoolClass->name }}
-                                                </span>
                                             </td>
 
                                             <!-- Type & Date -->

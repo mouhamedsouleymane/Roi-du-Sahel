@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicYear;
 use App\Models\Cycle;
 use App\Models\Teacher;
 use App\Models\User;
@@ -22,9 +23,18 @@ class TeacherController extends Controller
         $status = $request->query('status');
         $employmentType = $request->query('employment_type');
 
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id;
+
         $cycles = Cycle::where('is_active', true)->orderBy('id')->get();
 
-        $teachers = Teacher::with(['user', 'cycle', 'cycles', 'levels.cycle', 'assignments.schoolClass', 'assignments.subject'])
+        $teachers = Teacher::with([
+            'user',
+            'cycle',
+            'cycles',
+            'levels.cycle',
+            'assignments' => fn ($q) => $q->when($activeYearId, fn ($aq) => $aq->where('academic_year_id', $activeYearId))->with(['schoolClass.level.cycle', 'subject']),
+        ])
             ->when($search, function ($q) use ($search) {
                 $q->where('matricule', 'LIKE', "%{$search}%")
                     ->orWhere('speciality', 'LIKE', "%{$search}%")
@@ -45,7 +55,10 @@ class TeacherController extends Controller
 
         // Group teachers by cycle
         $teachersByCycle = $teachers->groupBy(function ($teacher) {
-            return $teacher->cycle?->name ?? 'Sans Cycle Assigné';
+            return $teacher->cycle?->name
+                ?? $teacher->cycles->first()?->name
+                ?? $teacher->assignments->pluck('schoolClass.level.cycle.name')->filter()->first()
+                ?? 'Sans Cycle Assigné';
         });
 
         // Global statistics
@@ -174,15 +187,16 @@ class TeacherController extends Controller
      */
     public function show(Teacher $teacher): View
     {
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id;
+
         $teacher->load([
             'user',
             'cycle',
             'cycles',
             'levels.cycle',
-            'assignments.schoolClass.level.cycle',
-            'assignments.subject',
-            'schedules.schoolClass',
-            'schedules.subject',
+            'assignments' => fn ($q) => $q->when($activeYearId, fn ($aq) => $aq->where('academic_year_id', $activeYearId))->with(['schoolClass.level.cycle', 'subject']),
+            'schedules' => fn ($q) => $q->when($activeYearId, fn ($sq) => $sq->where('academic_year_id', $activeYearId))->with(['schoolClass', 'subject']),
         ]);
 
         return view('teachers.show', compact('teacher'));
@@ -193,7 +207,17 @@ class TeacherController extends Controller
      */
     public function edit(Teacher $teacher): View
     {
-        $teacher->load(['user', 'cycle', 'cycles', 'levels']);
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id;
+
+        $teacher->load([
+            'user',
+            'cycle',
+            'cycles',
+            'levels',
+            'assignments' => fn ($q) => $q->when($activeYearId, fn ($aq) => $aq->where('academic_year_id', $activeYearId))->with(['schoolClass.level.cycle']),
+        ]);
+
         $cycles = Cycle::with(['levels' => fn ($q) => $q->orderBy('order_index')])
             ->where('is_active', true)
             ->orderBy('id')
@@ -201,9 +225,13 @@ class TeacherController extends Controller
 
         $selectedCycleIds = $teacher->cycles->isNotEmpty()
             ? $teacher->cycles->pluck('id')->toArray()
-            : ($teacher->cycle_id ? [$teacher->cycle_id] : []);
+            : ($teacher->cycle_id
+                ? [$teacher->cycle_id]
+                : $teacher->assignments->pluck('schoolClass.level.cycle.id')->filter()->unique()->values()->toArray());
 
-        $selectedLevelIds = $teacher->levels->pluck('id')->toArray();
+        $selectedLevelIds = $teacher->levels->isNotEmpty()
+            ? $teacher->levels->pluck('id')->toArray()
+            : $teacher->assignments->pluck('schoolClass.level.id')->filter()->unique()->values()->toArray();
 
         return view('teachers.edit', compact('teacher', 'cycles', 'selectedCycleIds', 'selectedLevelIds'));
     }

@@ -14,7 +14,20 @@
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             <div class="bg-white shadow-xl rounded-3xl p-8 border border-slate-200/80">
-                <form method="POST" action="{{ route('evaluations.store') }}" class="space-y-6">
+                <form method="POST" action="{{ route('evaluations.store') }}" class="space-y-6"
+                      x-data="{
+                          classId: '{{ old('class_id', '') }}',
+                          maxScore: '{{ old('max_score', '') }}',
+                          classScales: {{ Js::from($classes->mapWithKeys(fn($c) => [(string) $c->id => (int) $c->defaultMaxScore()])) }},
+                          init() {
+                              if (!this.maxScore) {
+                                  this.syncScale();
+                              }
+                          },
+                          syncScale() {
+                              this.maxScore = String(this.classScales[String(this.classId)] ?? 20);
+                          }
+                      }">
                     @csrf
 
                     <div>
@@ -28,7 +41,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Classe *</label>
-                            <select name="class_id" required class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
+                            <select name="class_id" x-model="classId" @change="syncScale()" required class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                                 <option value="">-- Choisir --</option>
                                 @foreach ($classes as $cls)
                                     <option value="{{ $cls->id }}" {{ old('class_id') == $cls->id ? 'selected' : '' }}>
@@ -84,15 +97,16 @@
                         <div>
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Type *</label>
                             <select name="type" required class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                                <option value="DEVOIR" {{ old('type') == 'DEVOIR' ? 'selected' : '' }}>Devoir Surveillé (DS)</option>
-                                <option value="COMPOSITION" {{ old('type') == 'COMPOSITION' ? 'selected' : '' }}>Composition</option>
-                                <option value="EXAMEN" {{ old('type') == 'EXAMEN' ? 'selected' : '' }}>Examen</option>
-                                <option value="INTERROGATION" {{ old('type') == 'INTERROGATION' ? 'selected' : '' }}>Interrogation Orale</option>
+                                @foreach (\App\Models\EvaluationType::activeCached() as $et)
+                                    <option value="{{ $et->code }}" {{ old('type') == $et->code ? 'selected' : '' }}>
+                                        {{ $et->label }} ({{ $et->short_label }} · {{ $et->bucket }})
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Note Maximale</label>
-                            <input type="number" name="max_score" min="1" max="100" value="{{ old('max_score', 20) }}"
+                            <input type="number" name="max_score" min="1" max="100" step="0.5" x-model="maxScore"
                                    class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                         </div>
                     </div>

@@ -72,7 +72,8 @@ class AppUpdateApiTest extends TestCase
     {
         $response = $this->get('/api/v1/app/download');
 
-        if (file_exists(public_path('downloads/app-release.apk'))) {
+        $localApkPath = public_path('downloads/app-release.apk');
+        if (is_file($localApkPath) && is_readable($localApkPath)) {
             $response->assertOk();
             $this->assertStringContainsString('android.package-archive', (string) $response->headers->get('content-type'));
         } else {

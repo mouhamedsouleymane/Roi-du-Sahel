@@ -46,4 +46,9 @@ class Level extends Model
     {
         return $this->belongsToMany(Teacher::class, 'teacher_levels')->withTimestamps();
     }
+
+    public function feeStructures(): HasMany
+    {
+        return $this->hasMany(FeeStructure::class, 'level_id');
+    }
 }

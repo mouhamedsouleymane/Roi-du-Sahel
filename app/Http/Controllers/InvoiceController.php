@@ -85,7 +85,10 @@ class InvoiceController extends Controller
         $feeTypeFilter = $request->query('fee_type_id');
         $cycleFilter = $request->query('cycle_id');
 
-        $feeTypes = FeeType::withCount(['structures', 'invoices'])
+        $feeTypes = FeeType::withCount([
+            'structures' => fn ($q) => $q->where('academic_year_id', $activeYear?->id ?? 0),
+            'invoices' => fn ($q) => $q->where('academic_year_id', $activeYear?->id ?? 0),
+        ])
             ->orderBy('code')
             ->get();
 
@@ -323,12 +326,14 @@ class InvoiceController extends Controller
         $invoicesQuery = Invoice::with(['student', 'feeType', 'enrollment.schoolClass.level.cycle'])
             ->where('academic_year_id', $activeYear?->id ?? 0)
             ->when($search, function ($q) use ($search) {
-                $q->where('invoice_number', 'LIKE', "%{$search}%")
-                    ->orWhereHas('student', function ($sq) use ($search) {
-                        $sq->where('last_name', 'LIKE', "%{$search}%")
-                            ->orWhere('first_name', 'LIKE', "%{$search}%")
-                            ->orWhere('matricule', 'LIKE', "%{$search}%");
-                    });
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('invoice_number', 'LIKE', "%{$search}%")
+                        ->orWhereHas('student', function ($sq) use ($search) {
+                            $sq->where('last_name', 'LIKE', "%{$search}%")
+                                ->orWhere('first_name', 'LIKE', "%{$search}%")
+                                ->orWhere('matricule', 'LIKE', "%{$search}%");
+                        });
+                });
             })
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($feeTypeId, fn ($q) => $q->where('fee_type_id', $feeTypeId))

@@ -24,7 +24,7 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
+        <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             {{-- Alertes de Collisions / Erreurs --}}
             @if ($errors->any())
@@ -51,6 +51,15 @@
                      teacherId: '{{ old('teacher_id', $schedule->teacher_id) }}',
                      startTime: '{{ old('start_time', substr($schedule->start_time, 0, 5)) }}',
                      endTime: '{{ old('end_time', substr($schedule->end_time, 0, 5)) }}',
+                     secondaryPeriods: {{ Js::from(\App\Models\Schedule::SECONDARY_PERIODS) }},
+                     selectedPeriod: '{{ collect(\App\Models\Schedule::SECONDARY_PERIODS)->first(fn($p) => $p['start'] === substr($schedule->start_time, 0, 5) && $p['end'] === substr($schedule->end_time, 0, 5))['period'] ?? 'custom' }}',
+                     syncPeriod() {
+                         const p = this.secondaryPeriods[this.selectedPeriod];
+                         if (p) {
+                             this.startTime = p.start;
+                             this.endTime = p.end;
+                         }
+                     },
                      onAssignmentChange(e) {
                          const val = e.target.value;
                          if (!val) return;
@@ -168,17 +177,32 @@
                             </select>
                         </div>
 
-                        <div>
-                            <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Heure de Début *</label>
-                            <input type="time" name="start_time" required x-model="startTime"
-                                   class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                        </div>
+                        @if ($schedule->schoolClass?->isSecondary())
+                            <div class="md:col-span-2">
+                                <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Créneau Horaire *</label>
+                                <select x-model="selectedPeriod" @change="syncPeriod()"
+                                        class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
+                                    @foreach (\App\Models\Schedule::SECONDARY_PERIODS as $num => $period)
+                                        <option value="{{ $num }}">{{ $period['label'] }} ({{ $period['start'] }} - {{ $period['end'] }})</option>
+                                    @endforeach
+                                    <option value="custom">Personnalisé ({{ substr($schedule->start_time, 0, 5) }} - {{ substr($schedule->end_time, 0, 5) }})</option>
+                                </select>
+                                <input type="hidden" name="start_time" :value="startTime" />
+                                <input type="hidden" name="end_time" :value="endTime" />
+                            </div>
+                        @else
+                            <div>
+                                <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Heure de Début *</label>
+                                <input type="time" name="start_time" required x-model="startTime"
+                                       class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
+                            </div>
 
-                        <div>
-                            <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Heure de Fin *</label>
-                            <input type="time" name="end_time" required x-model="endTime"
-                                   class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                        </div>
+                            <div>
+                                <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">Heure de Fin *</label>
+                                <input type="time" name="end_time" required x-model="endTime"
+                                       class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
+                            </div>
+                        @endif
                     </div>
 
                     <div class="flex items-center justify-between pt-6 border-t border-slate-100">

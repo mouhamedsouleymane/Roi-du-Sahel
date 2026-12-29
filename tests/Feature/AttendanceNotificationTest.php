@@ -12,7 +12,9 @@ use App\Models\Role;
 use App\Models\SchoolClass;
 use App\Models\SchoolMessage;
 use App\Models\Student;
+use App\Models\Subject;
 use App\Models\Teacher;
+use App\Models\TeacherAssignment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -21,6 +23,18 @@ class AttendanceNotificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * @return array{
+     *     year: AcademicYear,
+     *     class: SchoolClass,
+     *     student: Student,
+     *     guardian: Guardian,
+     *     parentUser: User,
+     *     teacherUser: User,
+     *     teacher: Teacher,
+     *     subject: Subject
+     * }
+     */
     private function setupTestData(): array
     {
         $year = AcademicYear::create([
@@ -55,6 +69,7 @@ class AttendanceNotificationTest extends TestCase
         ]);
 
         // Parent / Tuteur
+        /** @var User $parentUser */
         $parentUser = User::factory()->create([
             'name' => 'Moussa Hassane',
             'email' => 'parent.moussa@roisdusahel.ne',
@@ -73,6 +88,7 @@ class AttendanceNotificationTest extends TestCase
         $guardian->students()->attach($student->id, ['is_primary_contact' => true]);
 
         // Enseignant
+        /** @var User $teacherUser */
         $teacherUser = User::factory()->create([
             'name' => 'Professeur Diallo',
             'email' => 'prof.diallo@roisdusahel.ne',
@@ -88,7 +104,19 @@ class AttendanceNotificationTest extends TestCase
             'status' => 'ACTIF',
         ]);
 
-        return compact('year', 'class', 'student', 'guardian', 'parentUser', 'teacherUser', 'teacher');
+        $subject = Subject::firstOrCreate(
+            ['code' => 'FRA'],
+            ['name' => 'Français', 'is_active' => true]
+        );
+
+        TeacherAssignment::create([
+            'teacher_id' => $teacher->id,
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'academic_year_id' => $year->id,
+        ]);
+
+        return compact('year', 'class', 'student', 'guardian', 'parentUser', 'teacherUser', 'teacher', 'subject');
     }
 
     public function test_marking_student_absent_via_web_creates_automated_school_message_for_parent(): void
@@ -235,6 +263,7 @@ class AttendanceNotificationTest extends TestCase
         $data = $this->setupTestData();
 
         // Créer un compte utilisateur pour l'élève
+        /** @var User $studentUser */
         $studentUser = User::factory()->create([
             'name' => 'Abdou Barazé',
             'email' => 'abdou.baraze@roisdusahel.ne',
@@ -281,6 +310,7 @@ class AttendanceNotificationTest extends TestCase
 
         // 4. L'administration (Super Admin) appelle l'API -> Le message d'absence APPARAÎT bien
         Role::firstOrCreate(['name' => 'Super Admin']);
+        /** @var User $adminUser */
         $adminUser = User::factory()->create();
         $adminUser->assignRole('Super Admin');
 
@@ -298,6 +328,7 @@ class AttendanceNotificationTest extends TestCase
         $data = $this->setupTestData();
 
         // Créer un autre parent avec un autre enfant
+        /** @var User $otherParentUser */
         $otherParentUser = User::factory()->create(['email' => 'other.parent@example.com']);
         $otherGuardian = Guardian::create([
             'user_id' => $otherParentUser->id,
@@ -339,6 +370,7 @@ class AttendanceNotificationTest extends TestCase
         $data = $this->setupTestData();
 
         // Créer un compte élève
+        /** @var User $studentUser */
         $studentUser = User::factory()->create();
         $data['student']->update(['user_id' => $studentUser->id]);
 
@@ -351,7 +383,7 @@ class AttendanceNotificationTest extends TestCase
             ],
         ]);
 
-        // 1. Le parent consulte /messages sur le Web -> Voit l'absence
+        // 1. Le parent consulte /messages sur le Web -> Voit l'absence de son enfant
         $parentWebResponse = $this->actingAs($data['parentUser'])->get('/messages');
         $parentWebResponse->assertStatus(200);
         $parentWebResponse->assertSee('Absence de Abdou');
@@ -366,32 +398,20 @@ class AttendanceNotificationTest extends TestCase
         $teacherWebResponse->assertStatus(200);
         $teacherWebResponse->assertDontSee('Absence de Abdou');
 
-        // 4. L'administration (Directeur) consulte /messages sur le Web -> Voit l'absence
+        // 4. L'administration (Directeur) consulte /messages sur le Web -> Ne voit PAS l'absence dans le chat pour ne pas l'encombrer
         Role::firstOrCreate(['name' => 'Directeur']);
+        /** @var User $directorUser */
         $directorUser = User::factory()->create();
         $directorUser->assignRole('Directeur');
 
         $directorWebResponse = $this->actingAs($directorUser)->get('/messages');
         $directorWebResponse->assertStatus(200);
-        $directorWebResponse->assertSee('Absence de Abdou');
+        $directorWebResponse->assertDontSee('Absence de Abdou');
     }
 
     public function test_teacher_mobile_dashboard_and_grades_api_return_complete_pedagogical_data(): void
     {
         $data = $this->setupTestData();
-
-        $subject = \App\Models\Subject::create([
-            'code' => 'FRA',
-            'name' => 'Français',
-            'is_active' => true,
-        ]);
-
-        \App\Models\TeacherAssignment::create([
-            'teacher_id' => $data['teacher']->id,
-            'class_id' => $data['class']->id,
-            'subject_id' => $subject->id,
-            'academic_year_id' => $data['year']->id,
-        ]);
 
         $teacherToken = ApiToken::createForUser($data['teacherUser']);
 
@@ -422,5 +442,70 @@ class AttendanceNotificationTest extends TestCase
             'role' => 'teacher',
         ]);
         $this->assertNotEmpty($gradesRes->json('assigned_classes'));
+    }
+
+    public function test_whatsapp_web_messaging_separates_direct_conversations_and_supports_ajax_flow(): void
+    {
+        $data = $this->setupTestData();
+
+        Role::firstOrCreate(['name' => 'Directeur']);
+        /** @var User $directorUser */
+        $directorUser = User::factory()->create(['name' => 'Directeur CSP']);
+        $directorUser->assignRole('Directeur');
+
+        // 1. Déclencher une absence -> message auto créé en BDD mais exclu de la discussion WhatsApp
+        $this->actingAs($data['teacherUser'])->post('/attendances', [
+            'class_id' => $data['class']->id,
+            'attendance_date' => '2025-10-20',
+            'attendances' => [
+                ['student_id' => $data['student']->id, 'status' => 'ABSENT'],
+            ],
+        ]);
+
+        // 2. Vérifier le JSON côté Directeur : l'absence automatique n'apparaît pas dans la discussion
+        $adminJson = $this->actingAs($directorUser)
+            ->getJson('/messages?json=1')
+            ->assertStatus(200)
+            ->json();
+
+        $this->assertEquals(0, $adminJson['stats']['unread']);
+        $guardianDisc = collect($adminJson['discussions'])->firstWhere('id', 'guardian_'.$data['guardian']->id);
+        if ($guardianDisc) {
+            $this->assertCount(0, $guardianDisc['messages']);
+        }
+
+        // 3. Le parent envoie un vrai message direct en AJAX -> Le Directeur a maintenant 1 non-lu
+        $parentSend = $this->actingAs($data['parentUser'])
+            ->postJson('/messages', [
+                'body' => 'Bonjour Monsieur le Directeur, je viens justifier l\'absence.',
+                'conversation' => 'guardian_'.$data['guardian']->id,
+            ])
+            ->assertStatus(200)
+            ->json();
+
+        $this->assertTrue($parentSend['success']);
+        $this->assertEquals('guardian_'.$data['guardian']->id, $parentSend['discussion_id']);
+
+        $adminJsonAfterReply = $this->actingAs($directorUser)
+            ->getJson('/messages?json=1')
+            ->assertStatus(200)
+            ->json();
+
+        $this->assertEquals(1, $adminJsonAfterReply['stats']['unread']);
+
+        // 4. Le Directeur ouvre la discussion -> markConversationRead remet le compteur non-lu à 0
+        $this->actingAs($directorUser)
+            ->postJson('/messages/conversation-read', [
+                'conversation' => 'guardian_'.$data['guardian']->id,
+            ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        $adminJsonAfterRead = $this->actingAs($directorUser)
+            ->getJson('/messages?json=1')
+            ->assertStatus(200)
+            ->json();
+
+        $this->assertEquals(0, $adminJsonAfterRead['stats']['unread']);
     }
 }

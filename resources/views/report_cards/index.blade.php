@@ -14,7 +14,7 @@
             <div class="flex items-center gap-2">
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-purple-50 text-purple-900 border border-purple-200 shadow-xs">
                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span>Année Active : {{ $activeYear?->name ?? '2025-2026' }}</span>
+                    <span>{{ \App\Models\AcademicYear::isViewingArchive() ? 'Année consultée (Archive)' : 'Année Active' }} : {{ $activeYear?->name ?? '2025-2026' }}</span>
                 </span>
             </div>
         </div>
@@ -28,26 +28,7 @@
     }">
         <div class="w-full sm:px-6 lg:px-8 space-y-6">
 
-            {{-- Notification flash --}}
-            @if (session('status'))
-                <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-5 py-3.5 rounded-2xl flex items-center gap-3 shadow-sm" role="alert">
-                    <span class="text-xl">✅</span>
-                    <div>
-                        <span class="font-black">Succès !</span>
-                        <span class="font-medium"> {{ session('status') }}</span>
-                    </div>
-                </div>
-            @endif
 
-            @if (session('error'))
-                <div class="bg-red-50 border border-red-200 text-red-800 px-5 py-3.5 rounded-2xl flex items-center gap-3 shadow-sm" role="alert">
-                    <span class="text-xl">⚠️</span>
-                    <div>
-                        <span class="font-black">Attention :</span>
-                        <span class="font-medium"> {{ session('error') }}</span>
-                    </div>
-                </div>
-            @endif
 
             {{-- ── SÉLECTEUR D'ONGLETS PAR CYCLE (INTERACTIF & IMMÉDIAT) ────────────────── --}}
             <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-2">
@@ -251,10 +232,6 @@
 
                     {{-- Boutons --}}
                     <div class="flex items-center gap-2">
-                        <button type="submit"
-                                class="flex-1 px-4 py-2.5 bg-purple-900 hover:bg-purple-800 text-white text-sm font-black rounded-xl shadow-xs transition active:scale-95">
-                            Filtrer
-                        </button>
                         @if ($selectedClassId || $search || ! $isMultiPeriod)
                             <a href="{{ route('report-cards.index') }}"
                                class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-xl transition"
@@ -278,10 +255,14 @@
                             </div>
                             <div class="text-[10px] font-semibold text-emerald-800 mt-0.5">{{ $totalSuccess }} élèves admis(es)</div>
                         </div>
+                        @php
+                            $selectedClassObj = $selectedClassId ? $classes->firstWhere('id', $selectedClassId) : null;
+                            $globalScale = (int) ($selectedClassObj?->defaultMaxScore() ?? ($selectedPeriod?->type === 'TRIMESTRE' ? 10 : 20));
+                        @endphp
                         <div class="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 text-center">
                             <div class="text-[10px] font-black tracking-widest uppercase text-slate-400">Moyenne Globale</div>
-                            <div class="text-2xl font-black mt-1 {{ $overallAvg >= 10 ? 'text-blue-900' : 'text-red-700' }}">
-                                {{ number_format($overallAvg, 2) }}<span class="text-base text-slate-400">/20</span>
+                            <div class="text-2xl font-black mt-1 {{ $overallAvg >= ($globalScale / 2) ? 'text-blue-900' : 'text-red-700' }}">
+                                {{ number_format($overallAvg, 2) }}<span class="text-base text-slate-400">/{{ $globalScale }}</span>
                             </div>
                             <div class="text-[10px] font-semibold text-blue-800 mt-0.5">Échelle nationale</div>
                         </div>
@@ -368,9 +349,13 @@
                                 @php
                                     $firstRc = $reportCards->first();
                                     $classModelId = $firstRc?->class_id;
-                                    $classAvg = round($reportCards->avg(fn($rc) => (float)$rc->general_average), 2);
-                                    $classSuccess = $reportCards->filter(fn($rc) => (float)$rc->general_average >= 10)->count();
                                     $classSchool = $firstRc?->schoolClass;
+                                    $classScale = (int) ($classSchool?->defaultMaxScore() ?? (in_array($cycleCode, ['MATERNELLE', 'PRIMAIRE'], true) ? 10 : 20));
+                                    $passThreshold = $classScale / 2.0;
+                                    $goodThreshold = $classScale * 0.6;
+                                    $excellentThreshold = $classScale * 0.8;
+                                    $classAvg = round($reportCards->avg(fn($rc) => (float)$rc->general_average), 2);
+                                    $classSuccess = $reportCards->filter(fn($rc) => (float)$rc->general_average >= $passThreshold)->count();
                                     $classPeriodName = $firstRc?->period?->name ?? '—';
                                 @endphp
 
@@ -390,8 +375,8 @@
                                             </span>
                                             {{-- Moy. classe badge --}}
                                             <span class="text-[11px] font-black px-2.5 py-0.5 rounded-full
-                                                {{ $classAvg >= 10 ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-red-100 text-red-800 border border-red-200' }}">
-                                                Moy. {{ number_format($classAvg, 2) }}/20
+                                                {{ $classAvg >= $passThreshold ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-red-100 text-red-800 border border-red-200' }}">
+                                                Moy. {{ number_format($classAvg, 2) }}/{{ $classScale }}
                                             </span>
                                             <span class="text-[11px] font-extrabold text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200">
                                                 Réussite : {{ $classSuccess }}/{{ $reportCards->count() }}
@@ -416,7 +401,7 @@
                                                         <span>Générer</span>
                                                     </button>
                                                 </form>
-                                                {{-- Publier --}}
+                                                {{-- Publier / Dépublier --}}
                                                 <form method="POST" action="{{ route('report-cards.publish') }}">
                                                     @csrf
                                                     <input type="hidden" name="class_id" value="{{ $classModelId }}" />
@@ -427,6 +412,27 @@
                                                         <span>Publier</span>
                                                     </button>
                                                 </form>
+                                                @if ($reportCards->contains('is_published', true))
+                                                    <form method="POST" action="{{ route('report-cards.unpublish') }}">
+                                                        @csrf
+                                                        <input type="hidden" name="class_id" value="{{ $classModelId }}" />
+                                                        <input type="hidden" name="period_id" value="{{ $targetPeriodId }}" />
+                                                        <button type="submit"
+                                                                class="inline-flex items-center gap-1.5 text-xs font-black px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 shadow-xs active:scale-95 transition-all"
+                                                                title="Repasser les bulletins en brouillon">
+                                                            <span>🔓</span>
+                                                            <span>Dépublier</span>
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                                {{-- Export PDF groupé par classe --}}
+                                                <a href="{{ route('report-cards.class-pdf', ['class_id' => $classModelId, 'period_id' => $targetPeriodId]) }}"
+                                                   target="_blank"
+                                                   class="inline-flex items-center gap-1.5 text-xs font-black px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white shadow-xs active:scale-95 transition-all"
+                                                   title="Télécharger tous les bulletins de la classe en un seul PDF">
+                                                    <span>📥</span>
+                                                    <span>PDF Classe</span>
+                                                </a>
                                             </div>
                                         @endif
                                     </div>
@@ -476,16 +482,16 @@
                                                             </div>
                                                         </td>
                                                         <td class="px-4 py-3 text-center">
-                                                            <span class="text-lg font-black {{ $avg >= 10 ? 'text-emerald-700' : 'text-red-700' }}">
+                                                            <span class="text-lg font-black {{ $avg >= $passThreshold ? 'text-emerald-700' : 'text-red-700' }}">
                                                                 {{ number_format($avg, 2) }}
                                                             </span>
-                                                            <span class="text-xs font-semibold text-slate-400">/20</span>
+                                                            <span class="text-xs font-semibold text-slate-400">/{{ $classScale }}</span>
                                                         </td>
                                                         <td class="px-4 py-3 text-center">
                                                             <span class="px-3 py-1 text-xs font-black rounded-full border
-                                                                {{ $avg >= 16 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
-                                                                   ($avg >= 12 ? 'bg-blue-50 text-blue-800 border-blue-200' :
-                                                                   ($avg >= 10 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-red-50 text-red-800 border-red-200')) }}">
+                                                                {{ $avg >= $excellentThreshold ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                                                                   ($avg >= $goodThreshold ? 'bg-blue-50 text-blue-800 border-blue-200' :
+                                                                   ($avg >= $passThreshold ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-red-50 text-red-800 border-red-200')) }}">
                                                                 {{ $rc->appreciationLabel }}
                                                             </span>
                                                         </td>

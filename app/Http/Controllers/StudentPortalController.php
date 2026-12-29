@@ -41,31 +41,36 @@ class StudentPortalController extends Controller
 
         $classId = $enrollment?->class_id;
 
+        $activeYearId = $activeYear?->id ?? 0;
+
         // Timetable
         $schedules = collect();
         if ($classId) {
             $schedules = Schedule::with(['subject', 'teacher'])
                 ->where('class_id', $classId)
+                ->where('academic_year_id', $activeYearId)
                 ->get()
                 ->groupBy('day_of_week');
         }
 
-        // Grades
+        // Grades (uniquement année active)
         $grades = collect();
         if ($student) {
             $grades = Grade::with(['evaluation.subject', 'evaluation.period'])
                 ->where('student_id', $student->id)
+                ->whereHas('evaluation.period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->latest()
                 ->limit(15)
                 ->get();
         }
 
-        // Published Report Cards
+        // Published Report Cards (uniquement année active)
         $reportCards = collect();
         if ($student) {
             $reportCards = ReportCard::with(['period', 'schoolClass'])
                 ->where('student_id', $student->id)
                 ->where('is_published', true)
+                ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->get();
         }
 

@@ -18,11 +18,6 @@
     <div class="py-6 min-h-screen bg-slate-50" x-data="{ editModalOpen: false, selectedCat: {} }">
         <div class="w-full px-4 sm:px-6 lg:px-8">
 
-            @if (session('status'))
-                <div class="bg-emerald-50 border-l-4 border-emerald-500 text-emerald-900 p-4 rounded-xl shadow-xs flex items-center gap-2 font-bold text-sm mb-5">
-                    <span>✅</span> <span>{{ session('status') }}</span>
-                </div>
-            @endif
             @if ($errors->any())
                 <div class="bg-red-50 border-l-4 border-red-500 text-red-900 p-4 rounded-xl mb-5">
                     <ul class="list-disc list-inside text-xs font-semibold space-y-0.5">

@@ -8,10 +8,15 @@ use App\Models\Enrollment;
 use App\Models\Evaluation;
 use App\Models\Period;
 use App\Models\Schedule;
+use App\Models\SchoolClass;
 use App\Models\SchoolMessage;
+use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeacherAssignment;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -22,7 +27,8 @@ class TeacherPortalController extends Controller
      */
     public function index(Request $request): View
     {
-        $user = auth()->user();
+        /** @var User|null $user */
+        $user = $request->user() ?? auth()->user();
         $activeYear = AcademicYear::getActive();
         $activeYearId = $activeYear?->id ?? 0;
         $activePeriod = $activeYear ? Period::getActive($activeYearId) : null;
@@ -38,9 +44,9 @@ class TeacherPortalController extends Controller
         };
 
         // 1. Récupérer l'enseignant lié au compte utilisateur connecté
-        $teacher = Teacher::with(['user', 'cycle'])
+        $teacher = $user ? Teacher::with(['user', 'cycle'])
             ->where('user_id', $user->id)
-            ->first();
+            ->first() : null;
 
         // Mode prévisualisation pour administrateurs ou sélection explicite
         if (! $teacher && $request->has('teacher_id')) {
@@ -87,7 +93,11 @@ class TeacherPortalController extends Controller
         }
 
         // 2. Affectations (Classes & Matières)
-        $assignments = TeacherAssignment::with(['schoolClass.level.cycle', 'subject'])
+        $assignments = TeacherAssignment::with([
+            'schoolClass.level.cycle',
+            'schoolClass.enrollments' => fn ($q) => $q->where('status', 'VALIDE')->with('student'),
+            'subject',
+        ])
             ->where('teacher_id', $teacher->id)
             ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
             ->get();
@@ -157,26 +167,36 @@ class TeacherPortalController extends Controller
             return $course;
         });
 
-        // 6. Présences enregistrées aujourd'hui
+        // 6. Présences enregistrées aujourd'hui (année active)
         $todayAttendances = Attendance::with(['student', 'schoolClass', 'subject'])
             ->where('teacher_id', $teacher->id)
+            ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
             ->whereDate('attendance_date', now()->toDateString())
             ->get();
 
         $todayAbsentsCount = $todayAttendances->where('status', 'ABSENT')->count();
-        $todayLatesCount = $todayAttendances->where('status', 'EN_RETARD')->count();
+        $todayLatesCount = $todayAttendances->whereIn('status', ['RETARD', 'EN_RETARD'])->count();
 
-        // 7. Évaluations récentes saisies par cet enseignant
+        // 7. Évaluations récentes saisies par cet enseignant (année active)
         $evaluations = Evaluation::with(['schoolClass', 'subject', 'period', 'grades'])
             ->where('teacher_id', $teacher->id)
+            ->when($activeYearId, fn ($q) => $q->whereHas('period', fn ($pq) => $pq->where('academic_year_id', $activeYearId)))
             ->latest('evaluation_date')
             ->limit(8)
             ->get();
 
         // 8. Messagerie interne & annonces scolaires (hors alertes d'absences parents/administration)
-        $recentMessages = SchoolMessage::where(function ($q) use ($user) {
+        $assignedClassIds = $assignedClasses->pluck('id')->filter()->all();
+
+        $recentMessages = SchoolMessage::where(function ($q) use ($user, $assignedClassIds) {
             $q->where('recipient_id', $user->id)
-                ->orWhere(fn ($sub) => $sub->whereNull('recipient_id')->whereIn('target_role', ['TOUS', 'ENSEIGNANTS', 'Enseignant']));
+                ->orWhere(function ($sub) use ($assignedClassIds) {
+                    $sub->where('is_broadcast', true)
+                        ->where(function ($b) use ($assignedClassIds) {
+                            $b->whereNull('class_id')
+                                ->orWhereIn('class_id', $assignedClassIds);
+                        });
+                });
         })
             ->whereNotIn('category', ['ABSENCE', 'RETARD'])
             ->latest()
@@ -185,7 +205,10 @@ class TeacherPortalController extends Controller
 
         $unreadMessagesCount = SchoolMessage::where('recipient_id', $user->id)
             ->whereNotIn('category', ['ABSENCE', 'RETARD'])
-            ->whereNull('read_at')
+            ->where(function ($q) {
+                $q->where('is_read', false)
+                    ->orWhereNull('read_at');
+            })
             ->count();
 
         $kpis = [
@@ -216,5 +239,93 @@ class TeacherPortalController extends Controller
             'currentDayFr' => $currentDayFr,
             'kpis' => $kpis,
         ]);
+    }
+
+    /**
+     * Signaler une indiscipline d'un élève à l'administration depuis le portail web enseignant.
+     */
+    public function reportDiscipline(Request $request): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'student_id' => 'required|integer|exists:students,id',
+            'class_id' => 'nullable|integer|exists:classes,id',
+            'incident_type' => 'required|string|max:120',
+            'gravity' => 'required|string|max:40',
+            'description' => 'required|string|min:5|max:3000',
+        ]);
+
+        $student = Student::with(['guardians', 'enrollments.schoolClass'])->findOrFail($validated['student_id']);
+        $schoolClass = ! empty($validated['class_id'])
+            ? SchoolClass::find($validated['class_id'])
+            : $student->enrollments->last()?->schoolClass;
+
+        $classId = $schoolClass?->id;
+        $className = $schoolClass?->name ?? 'Classe inconnue';
+        $studentName = trim("{$student->first_name} {$student->last_name}");
+        $guardian = $student->guardians->first();
+
+        $rawGravity = strtoupper(str_replace(['é', 'É', 'è', 'È'], 'E', (string) $validated['gravity']));
+        $gravityLabel = match ($rawGravity) {
+            'FAIBLE' => 'Faible',
+            'ELEVEE', 'GRAVE' => 'Élevée',
+            default => 'Moyenne',
+        };
+
+        $incidentType = trim((string) $validated['incident_type']);
+        $teacherName = $user->name;
+        $subject = "Signalement d'indiscipline ({$gravityLabel}) · {$studentName} ({$className})";
+
+        $body = "Signalement d'indiscipline transmis par l'enseignant : {$teacherName}\n\n"
+            ."• Élève concerné : {$studentName} (Matricule : ".($student->matricule ?? 'N/A').")\n"
+            ."• Classe : {$className}\n"
+            ."• Motif / Infraction : {$incidentType}\n"
+            ."• Degré de gravité : {$gravityLabel}\n"
+            ."• Date et heure : ".now()->format('d/m/Y à H:i')."\n\n"
+            ."Circonstances & faits constatés :\n"
+            .trim((string) $validated['description']);
+
+        $msg = SchoolMessage::create([
+            'sender_id' => $user->id,
+            'recipient_id' => null, // Transmis directement à l'administration
+            'guardian_id' => null, // Canal interne Enseignant <-> Administration (ne pas exposer au parent)
+            'student_id' => $student->id,
+            'class_id' => $classId,
+            'category' => 'DISCIPLINE',
+            'subject' => $subject,
+            'body' => $body,
+            'is_from_school' => false,
+            'is_automated' => false,
+            'is_broadcast' => false,
+            'is_read' => false,
+            'metadata' => [
+                'incident_type' => $incidentType,
+                'gravity' => $gravityLabel,
+                'teacher_id' => $user->teacher?->id,
+                'teacher_name' => $teacherName,
+                'student_name' => $studentName,
+                'student_matricule' => $student->matricule,
+                'class_name' => $className,
+                'description' => trim((string) $validated['description']),
+                'reported_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        $message = "Le signalement d'indiscipline pour {$studentName} a été transmis à l'administration avec succès.";
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'data' => [
+                    'id' => $msg->id,
+                    'student_id' => $student->id,
+                    'student_name' => $studentName,
+                ],
+            ]);
+        }
+
+        return redirect()->back()->with('status', $message);
     }
 }

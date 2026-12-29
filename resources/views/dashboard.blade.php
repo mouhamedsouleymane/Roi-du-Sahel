@@ -8,7 +8,7 @@
                 <p class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-2">
                     @if ($activeYear)
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-purple-100 text-purple-900 border border-purple-200">
-                            ✨ Année active : {{ $activeYear->name }}
+                            {{ \App\Models\AcademicYear::isViewingArchive() ? '📂 Année consultée (Archive)' : '✨ Année active' }} : {{ $activeYear->name }}
                         </span>
                         @if ($activePeriod)
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">

@@ -26,17 +26,24 @@ class EnrollmentService
         ?string $notes = null,
         string $paymentMethod = 'ESPECES',
         ?float $customAmountPaid = null,
-        ?string $paymentReference = null
+        ?string $paymentReference = null,
+        ?int $existingStudentId = null,
+        ?int $existingGuardianId = null
     ): Enrollment {
-        return DB::transaction(function () use ($studentData, $guardianData, $classId, $type, $isRepeater, $notes, $paymentMethod, $customAmountPaid, $paymentReference) {
+        return DB::transaction(function () use ($studentData, $guardianData, $classId, $type, $isRepeater, $notes, $paymentMethod, $customAmountPaid, $paymentReference, $existingStudentId, $existingGuardianId) {
             $activeYear = AcademicYear::getActive();
             if (! $activeYear) {
                 throw new \Exception("Aucune année scolaire active n'a été définie.");
             }
 
-            // 1. Generate Matricule & Create Student
-            $studentData['matricule'] = StudentMatriculeGenerator::generate($activeYear->name);
-            $student = Student::create($studentData);
+            // 1. Reuse existing Student (re-enrollment) or Create new Student with Matricule
+            if ($existingStudentId) {
+                $student = Student::findOrFail($existingStudentId);
+                $student->update($studentData);
+            } else {
+                $studentData['matricule'] = StudentMatriculeGenerator::generate($activeYear->name);
+                $student = Student::create($studentData);
+            }
 
             // 2. Find or Create Guardian
             // Note: the enrollment form uses prefixed keys (guardian_profession, guardian_email, guardian_city)
@@ -53,10 +60,22 @@ class EnrollmentService
                 'city' => $guardianData['guardian_city'] ?? $guardianData['city'] ?? 'Niamey',
             ];
 
-            $guardian = Guardian::firstOrCreate(
-                ['phone_primary' => $guardianData['phone_primary']],
-                $guardianData
-            );
+            if ($existingGuardianId) {
+                $guardian = Guardian::find($existingGuardianId);
+                if ($guardian) {
+                    $guardian->update($guardianData);
+                } else {
+                    $guardian = Guardian::firstOrCreate(
+                        ['phone_primary' => $guardianData['phone_primary']],
+                        $guardianData
+                    );
+                }
+            } else {
+                $guardian = Guardian::firstOrCreate(
+                    ['phone_primary' => $guardianData['phone_primary']],
+                    $guardianData
+                );
+            }
 
             // Note : La création du compte d'accès utilisateur (User) pour le portail parent
             // ne se fait plus automatiquement à l'inscription, mais uniquement à la demande du parent.

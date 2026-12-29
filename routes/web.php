@@ -6,6 +6,7 @@ use App\Http\Controllers\CycleController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\EvaluationController;
+use App\Http\Controllers\EvaluationTypeController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\GuardianController;
 use App\Http\Controllers\InternalMessageController;
@@ -85,6 +86,8 @@ Route::middleware(['auth'])->group(function () {
     // Paramètres Établissement
     Route::get('/settings', [SchoolSettingController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SchoolSettingController::class, 'update'])->name('settings.update');
+    Route::post('/settings/mobile-app', [SchoolSettingController::class, 'updateMobileApp'])->name('settings.mobile-app.update');
+    Route::post('/settings/mobile-app/reset', [SchoolSettingController::class, 'resetMobileApp'])->name('settings.mobile-app.reset');
 
     // Utilisateurs
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
@@ -104,6 +107,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Années Scolaires
     Route::get('/academic-years', [AcademicYearController::class, 'index'])->name('academic-years.index');
+    Route::post('/academic-years/switch-view', [AcademicYearController::class, 'switchView'])->name('academic-years.switch-view');
+    Route::post('/academic-years/reset-view', [AcademicYearController::class, 'resetView'])->name('academic-years.reset-view');
     Route::get('/academic-years/create', [AcademicYearController::class, 'create'])->name('academic-years.create');
     Route::post('/academic-years', [AcademicYearController::class, 'store'])->name('academic-years.store');
     Route::get('/academic-years/{academicYear}', [AcademicYearController::class, 'show'])->name('academic-years.show');
@@ -128,9 +133,11 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('/cycles/{cycle}/toggle-active', [CycleController::class, 'toggleActive'])->name('cycles.toggle-active');
     Route::delete('/cycles/{cycle}', [CycleController::class, 'destroy'])->name('cycles.destroy');
     Route::post('/cycles/{cycle}/levels', [CycleController::class, 'storeLevel'])->name('cycles.levels.store');
-    Route::get('/cycles/{cycle}/levels/{level}', [LevelController::class, 'show'])->name('cycles.levels.show');
-    Route::match(['PUT', 'PATCH'], '/cycles/{cycle}/levels/{level}', [CycleController::class, 'updateLevel'])->name('cycles.levels.update');
-    Route::delete('/cycles/{cycle}/levels/{level}', [CycleController::class, 'destroyLevel'])->name('cycles.levels.destroy');
+    Route::scopeBindings()->group(function () {
+        Route::get('/cycles/{cycle}/levels/{level}', [LevelController::class, 'show'])->name('cycles.levels.show');
+        Route::match(['PUT', 'PATCH'], '/cycles/{cycle}/levels/{level}', [CycleController::class, 'updateLevel'])->name('cycles.levels.update');
+        Route::delete('/cycles/{cycle}/levels/{level}', [CycleController::class, 'destroyLevel'])->name('cycles.levels.destroy');
+    });
 
     // Classes
     Route::get('/classes', [SchoolClassController::class, 'index'])->name('classes.index');
@@ -224,11 +231,19 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/evaluations/{evaluation}/grades', [EvaluationController::class, 'grades'])->name('evaluations.grades');
     Route::post('/evaluations/{evaluation}/grades', [EvaluationController::class, 'saveGrades'])->name('evaluations.grades.save');
 
+    // Types d'évaluation (CRUD)
+    Route::post('/evaluation-types', [EvaluationTypeController::class, 'store'])->name('evaluation-types.store');
+    Route::put('/evaluation-types/{evaluationType}', [EvaluationTypeController::class, 'update'])->name('evaluation-types.update');
+    Route::delete('/evaluation-types/{evaluationType}', [EvaluationTypeController::class, 'destroy'])->name('evaluation-types.destroy');
+
     // Bulletins de Notes
     Route::get('/report-cards', [ReportCardController::class, 'index'])->name('report-cards.index');
     Route::post('/report-cards/generate', [ReportCardController::class, 'generate'])->name('report-cards.generate');
     Route::post('/report-cards/publish', [ReportCardController::class, 'publish'])->name('report-cards.publish');
+    Route::post('/report-cards/unpublish', [ReportCardController::class, 'unpublish'])->name('report-cards.unpublish');
+    Route::get('/report-cards/class-pdf', [ReportCardController::class, 'classPdf'])->name('report-cards.class-pdf');
     Route::get('/report-cards/{reportCard}', [ReportCardController::class, 'show'])->name('report-cards.show');
+    Route::patch('/report-cards/{reportCard}/appreciation', [ReportCardController::class, 'updateAppreciation'])->name('report-cards.appreciation.update');
     Route::get('/report-cards/{reportCard}/pdf', [ReportCardController::class, 'pdf'])->name('report-cards.pdf');
 
     // Statistiques & Analyses
@@ -285,12 +300,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/messages', [InternalMessageController::class, 'index'])->name('messages.index');
     Route::post('/messages', [InternalMessageController::class, 'store'])->name('messages.store');
     Route::post('/messages/broadcast', [InternalMessageController::class, 'broadcast'])->name('messages.broadcast');
+    Route::post('/messages/conversation-read', [InternalMessageController::class, 'markConversationRead'])->name('messages.conversation.read');
     Route::patch('/messages/{message}/read', [InternalMessageController::class, 'markRead'])->name('messages.read');
 
     // Portails Parents, Élèves & Enseignants
     Route::get('/parent-portal', [ParentPortalController::class, 'index'])->name('portal.parent');
     Route::get('/student-portal', [StudentPortalController::class, 'index'])->name('portal.student');
     Route::get('/teacher-portal', [TeacherPortalController::class, 'index'])->name('portal.teacher');
+    Route::post('/teacher/report-discipline', [TeacherPortalController::class, 'reportDiscipline'])->name('teacher.discipline.report');
 });
 
 require __DIR__.'/auth.php';

@@ -230,7 +230,14 @@
   }
 
   aside nav::-webkit-scrollbar-corner,
-  aside::-webkit-scrollbar-corner {
+  aside::-webkit-scrollbar-corner,
+  .scrollbar-sidebar::-webkit-scrollbar-corner,
+  .scrollbar-thin::-webkit-scrollbar-corner {
     background: transparent;
+  }
+
+  .scrollbar-sidebar::-webkit-scrollbar-button,
+  .scrollbar-thin::-webkit-scrollbar-button {
+    display: none;
   }
 }

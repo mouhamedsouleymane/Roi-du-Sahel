@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\Attendance;
+use App\Models\Enrollment;
 use App\Models\Evaluation;
+use App\Models\EvaluationType;
 use App\Models\Grade;
 use App\Models\Guardian;
 use App\Models\Invoice;
@@ -17,51 +19,91 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\TeacherAssignment;
+use App\Models\User;
 use App\Services\InternalMessagingService;
 use App\Services\ReportCardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class SchoolApiController extends Controller
 {
+    /** @var array<int, ?Teacher> */
+    private array $restrictedTeacherCache = [];
+
+    /**
+     * Obtenir l'enseignant associé à l'utilisateur s'il doit être restreint (non administrateur).
+     */
+    private function getRestrictedTeacher(?User $user): ?Teacher
+    {
+        if (! $user) {
+            return null;
+        }
+
+        if (array_key_exists($user->id, $this->restrictedTeacherCache)) {
+            return $this->restrictedTeacherCache[$user->id];
+        }
+
+        $adminRoles = ['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Fondatrice', 'Comptable'];
+        if ($user->hasRole($adminRoles)) {
+            return $this->restrictedTeacherCache[$user->id] = null;
+        }
+
+        return $this->restrictedTeacherCache[$user->id] = $user->teacher
+            ?? ($user->hasRole('Enseignant') ? Teacher::where('user_id', $user->id)->first() : null);
+    }
+
     /**
      * Liste des classes actives avec effectif d'élèves.
      */
     public function classes(Request $request): JsonResponse
     {
         $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
         $user = $request->user();
 
         $query = SchoolClass::with(['level.cycle'])
-            ->withCount('enrollments')
-            ->where('academic_year_id', $activeYear?->id ?? 0);
+            ->withCount([
+                'enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)
+                    ->whereIn('status', ['VALIDE', 'EN_ATTENTE']),
+            ])
+            ->where('academic_year_id', $activeYearId);
 
-        // Si l'utilisateur est enseignant, restreindre à ses classes assignées
-        if ($user->teacher) {
-            $assignedClassIds = TeacherAssignment::where('academic_year_id', $activeYear?->id ?? 0)
-                ->where('teacher_id', $user->teacher->id)
+        // Si l'utilisateur est un enseignant non-admin, restreindre strictement à ses classes assignées
+        $restrictedTeacher = $this->getRestrictedTeacher($user);
+        if ($restrictedTeacher) {
+            $assignedClassIds = TeacherAssignment::where('academic_year_id', $activeYearId)
+                ->where('teacher_id', $restrictedTeacher->id)
                 ->pluck('class_id')
-                ->unique();
+                ->unique()
+                ->values();
 
-            if ($assignedClassIds->isNotEmpty()) {
-                $query->whereIn('id', $assignedClassIds);
-            }
+            $query->whereIn('id', $assignedClassIds);
         }
 
-        $classes = $query->orderBy('name')->get()->map(function ($c) {
-            return [
-                'id' => $c->id,
-                'name' => $c->name,
-                'code' => $c->name,
-                'cycle' => $c->level?->cycle?->name ?? 'Général',
-                'level' => $c->level?->name ?? '',
-                'room_number' => $c->room_number ?? 'Salle N/A',
-                'students_count' => (int) ($c->enrollments_count ?? 0),
-            ];
-        });
+        $classes = $query->get()
+            ->sortBy(fn (SchoolClass $c) => [
+                $c->level?->cycle?->pedagogicalOrder() ?? 99,
+                $c->level?->order_index ?? 999,
+                $c->name,
+            ])
+            ->values()
+            ->map(function (SchoolClass $c) {
+                return [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'code' => $c->name,
+                    'cycle' => $c->level?->cycle?->name ?? 'Général',
+                    'level' => $c->level?->name ?? '',
+                    'room_number' => null,
+                    'students_count' => (int) ($c->enrollments_count ?? 0),
+                    'grading_scale' => (int) $c->defaultMaxScore(),
+                ];
+            });
 
         return response()->json([
             'success' => true,
@@ -82,22 +124,59 @@ class SchoolApiController extends Controller
             ], 403);
         }
 
-        $schoolClass = SchoolClass::with(['enrollments.student'])->findOrFail($classId);
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
 
-        $students = $schoolClass->enrollments->map(function ($enrollment) {
-            $student = $enrollment->student;
+        $restrictedTeacher = $this->getRestrictedTeacher($user);
+        if ($restrictedTeacher) {
+            $isAssigned = TeacherAssignment::where('academic_year_id', $activeYearId)
+                ->where('teacher_id', $restrictedTeacher->id)
+                ->where('class_id', $classId)
+                ->exists();
 
-            return [
-                'id' => $student->id,
-                'enrollment_id' => $enrollment->id,
-                'matricule' => $student->matricule,
-                'first_name' => $student->first_name,
-                'last_name' => $student->last_name,
-                'name' => "{$student->first_name} {$student->last_name}",
-                'gender' => $student->gender,
-                'photo_path' => $student->photo_path,
-            ];
-        })->sortBy('last_name')->values();
+            if (! $isAssigned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès non autorisé. Cette classe ne vous est pas affectée.',
+                ], 403);
+            }
+        }
+
+        $schoolClass = SchoolClass::with(['enrollments' => function ($q) use ($activeYearId) {
+            $q->where('enrollments.academic_year_id', $activeYearId)
+                ->whereIn('enrollments.status', ['VALIDE', 'EN_ATTENTE'])
+                ->join('students', 'enrollments.student_id', '=', 'students.id')
+                ->orderBy('students.last_name')
+                ->orderBy('students.first_name')
+                ->select('enrollments.*')
+                ->with('student');
+        }])->where('academic_year_id', $activeYearId)->findOrFail($classId);
+
+        $students = $schoolClass->enrollments
+            ->filter(fn ($e) => $e->student)
+            ->map(function ($enrollment) {
+                $student = $enrollment->student;
+
+                return [
+                    'id' => $student->id,
+                    'enrollment_id' => $enrollment->id,
+                    'matricule' => $student->matricule,
+                    'first_name' => $student->first_name,
+                    'last_name' => $student->last_name,
+                    'name' => "{$student->last_name} {$student->first_name}",
+                    'gender' => $student->gender,
+                    'photo_path' => $student->photo_path,
+                ];
+            })
+            ->sort(function ($a, $b) {
+                $cmp = strcasecmp((string) $a['last_name'], (string) $b['last_name']);
+                if ($cmp === 0) {
+                    return strcasecmp((string) $a['first_name'], (string) $b['first_name']);
+                }
+
+                return $cmp;
+            })
+            ->values();
 
         return response()->json([
             'success' => true,
@@ -129,27 +208,67 @@ class SchoolApiController extends Controller
         $date = $request->query('date') ? Carbon::parse($request->query('date'))->toDateString() : now()->toDateString();
         $subjectId = $request->query('subject_id');
 
-        $schoolClass = SchoolClass::with('enrollments.student')->findOrFail($classId);
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
+
+        $restrictedTeacher = $this->getRestrictedTeacher($user);
+        if ($restrictedTeacher) {
+            $isAssigned = TeacherAssignment::where('academic_year_id', $activeYearId)
+                ->where('teacher_id', $restrictedTeacher->id)
+                ->where('class_id', $classId)
+                ->exists();
+
+            if (! $isAssigned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès non autorisé. Cette classe ne vous est pas affectée.',
+                ], 403);
+            }
+        }
+
+        $schoolClass = SchoolClass::with(['enrollments' => function ($q) use ($activeYearId) {
+            $q->where('enrollments.academic_year_id', $activeYearId)
+                ->whereIn('enrollments.status', ['VALIDE', 'EN_ATTENTE'])
+                ->join('students', 'enrollments.student_id', '=', 'students.id')
+                ->orderBy('students.last_name')
+                ->orderBy('students.first_name')
+                ->select('enrollments.*')
+                ->with('student');
+        }])->where('academic_year_id', $activeYearId)->findOrFail($classId);
 
         $records = Attendance::where('class_id', $classId)
+            ->where('academic_year_id', $activeYearId)
             ->whereDate('attendance_date', $date)
             ->when($subjectId, fn ($q) => $q->where('subject_id', $subjectId))
             ->get()
             ->keyBy('student_id');
 
-        $students = $schoolClass->enrollments->map(function ($enrollment) use ($records) {
-            $student = $enrollment->student;
-            $record = $records->get($student->id);
+        $students = $schoolClass->enrollments
+            ->filter(fn ($e) => $e->student)
+            ->map(function ($enrollment) use ($records) {
+                $student = $enrollment->student;
+                $record = $records->get($student->id);
 
-            return [
-                'id' => $student->id,
-                'name' => "{$student->first_name} {$student->last_name}",
-                'matricule' => $student->matricule,
-                'gender' => $student->gender,
-                'status' => $record ? $record->status : 'PRESENT',
-                'reason' => $record?->reason,
-            ];
-        })->sortBy('name')->values();
+                return [
+                    'id' => $student->id,
+                    'name' => "{$student->last_name} {$student->first_name}",
+                    'first_name' => $student->first_name,
+                    'last_name' => $student->last_name,
+                    'matricule' => $student->matricule,
+                    'gender' => $student->gender,
+                    'status' => $record ? $record->status : 'PRESENT',
+                    'reason' => $record?->reason,
+                ];
+            })
+            ->sort(function ($a, $b) {
+                $cmp = strcasecmp((string) $a['last_name'], (string) $b['last_name']);
+                if ($cmp === 0) {
+                    return strcasecmp((string) $a['first_name'], (string) $b['first_name']);
+                }
+
+                return $cmp;
+            })
+            ->values();
 
         return response()->json([
             'success' => true,
@@ -189,6 +308,21 @@ class SchoolApiController extends Controller
         $activeYear = AcademicYear::getActive();
         if (! $activeYear) {
             return response()->json(['success' => false, 'message' => 'Aucune année scolaire active.'], 422);
+        }
+
+        $restrictedTeacher = $this->getRestrictedTeacher($user);
+        if ($restrictedTeacher) {
+            $isAssigned = TeacherAssignment::where('academic_year_id', $activeYear->id)
+                ->where('teacher_id', $restrictedTeacher->id)
+                ->where('class_id', $validated['class_id'])
+                ->exists();
+
+            if (! $isAssigned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès non autorisé. Cette classe ne vous est pas affectée.',
+                ], 403);
+            }
         }
 
         $teacherId = $user->teacher?->id;
@@ -231,11 +365,15 @@ class SchoolApiController extends Controller
     public function studentAttendances(Request $request): JsonResponse
     {
         $user = $request->user();
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
         $childrenList = [];
         $studentIds = collect();
 
         if ($user->guardian) {
-            $children = $user->guardian->students()->with(['enrollments.schoolClass.level.cycle'])->get();
+            $children = $user->guardian->students()
+                ->with(['enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle')])
+                ->get();
             $childrenList = $children->map(function ($st) {
                 $schoolClass = $st->enrollments->last()?->schoolClass;
 
@@ -259,7 +397,11 @@ class SchoolApiController extends Controller
             $studentIds = collect([(int) $request->query('student_id')]);
         }
 
-        $records = Attendance::with(['student.enrollments.schoolClass', 'subject'])
+        $records = Attendance::with([
+            'student.enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass'),
+            'subject',
+        ])
+            ->where('academic_year_id', $activeYearId)
             ->when($studentIds->isNotEmpty(), fn ($q) => $q->whereIn('student_id', $studentIds))
             ->orderByDesc('attendance_date')
             ->orderByDesc('id')
@@ -317,32 +459,88 @@ class SchoolApiController extends Controller
         }
 
         $activeYear = AcademicYear::getActive();
+        $restrictedTeacher = $this->getRestrictedTeacher($user);
 
-        $periods = Period::where('academic_year_id', $activeYear?->id ?? 0)
-            ->orderBy('order')
-            ->get(['id', 'name', 'type', 'order']);
+        $allowedPeriodTypes = null;
+        if ($request->filled('class_id')) {
+            $schoolClass = SchoolClass::with('level.cycle')->find($request->integer('class_id'));
+            if ($schoolClass?->level?->cycle) {
+                $cycleName = mb_strtolower(trim($schoolClass->level->cycle->name));
+                $allowedPeriodTypes = [str_contains($cycleName, 'lyc') ? 'SEMESTER' : 'TRIMESTER'];
+            }
+        } elseif ($restrictedTeacher) {
+            $restrictedTeacher->loadMissing([
+                'cycle',
+                'cycles',
+                'assignments' => fn ($q) => $q->when($activeYear, fn ($aq) => $aq->where('academic_year_id', $activeYear->id))->with('schoolClass.level.cycle'),
+            ]);
+
+            $cycleNames = collect();
+            if ($restrictedTeacher->cycles->isNotEmpty()) {
+                $cycleNames = $restrictedTeacher->cycles->pluck('name');
+            } elseif ($restrictedTeacher->cycle) {
+                $cycleNames = collect([$restrictedTeacher->cycle->name]);
+            } else {
+                $cycleNames = $restrictedTeacher->assignments->pluck('schoolClass.level.cycle.name')->filter();
+            }
+
+            if ($cycleNames->isNotEmpty()) {
+                $allowedPeriodTypes = $cycleNames->map(function (string $name): string {
+                    return str_contains(mb_strtolower(trim($name)), 'lyc') ? 'SEMESTER' : 'TRIMESTER';
+                })->unique()->values()->all();
+            }
+        }
+
+        $yearId = $activeYear?->id ?? 0;
+        /** @var array<int, array<string, mixed>> $periodRows */
+        $periodRows = Cache::remember("api_periods_year_v2_{$yearId}", 60, function () use ($yearId): array {
+            return Period::where('academic_year_id', $yearId)
+                ->orderBy('order')
+                ->get()
+                ->map(fn (Period $p): array => $p->getAttributes())
+                ->all();
+        });
+
+        $periods = Period::hydrate($periodRows)->filter(function (Period $period) use ($allowedPeriodTypes): bool {
+                if (! $period->isCurrent()) {
+                    return false;
+                }
+
+                if ($allowedPeriodTypes !== null && ! in_array($period->type, $allowedPeriodTypes, true)) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->map(fn (Period $period): array => [
+                'id' => $period->id,
+                'name' => $period->name,
+                'type' => $period->type,
+                'order' => $period->order,
+            ])
+            ->values();
 
         $subjectsQuery = Subject::where('is_active', true);
 
-        if ($user->teacher) {
+        if ($restrictedTeacher) {
             $assignedSubjectIds = TeacherAssignment::where('academic_year_id', $activeYear?->id ?? 0)
-                ->where('teacher_id', $user->teacher->id)
+                ->where('teacher_id', $restrictedTeacher->id)
                 ->pluck('subject_id')
-                ->unique();
+                ->unique()
+                ->values();
 
-            if ($assignedSubjectIds->isNotEmpty()) {
-                $subjectsQuery->whereIn('id', $assignedSubjectIds);
-            }
+            $subjectsQuery->whereIn('id', $assignedSubjectIds);
         }
 
         $subjects = $subjectsQuery->orderBy('name')->get(['id', 'name', 'code']);
 
-        $types = [
-            ['code' => 'DEVOIR', 'label' => 'Devoir surveillé'],
-            ['code' => 'COMPOSITION', 'label' => 'Composition trimestrielle'],
-            ['code' => 'CONTROLE', 'label' => 'Contrôle continu'],
-            ['code' => 'EXAMEN', 'label' => 'Examen blanc'],
-        ];
+        $types = EvaluationType::activeCached()->map(fn (EvaluationType $t): array => [
+            'code' => $t->code,
+            'label' => $t->label,
+            'short_label' => $t->short_label,
+            'bucket' => $t->bucket,
+            'default_coefficient' => $t->default_coefficient,
+        ])->values()->all();
 
         return response()->json([
             'success' => true,
@@ -367,22 +565,52 @@ class SchoolApiController extends Controller
             ], 403);
         }
 
+        $maxScore = is_numeric($request->input('max_score')) ? (float) $request->input('max_score') : 20.0;
+
         $validated = $request->validate([
             'period_id' => 'required|exists:periods,id',
             'class_id' => 'required|exists:classes,id',
             'subject_id' => 'required|exists:subjects,id',
             'title' => 'required|string|max:125',
-            'type' => 'required|in:DEVOIR,COMPOSITION,CONTROLE,EXAMEN',
+            'type' => ['required', 'string', Rule::in(EvaluationType::activeCodes())],
             'max_score' => 'required|numeric|min:1|max:100',
             'evaluation_date' => 'required|date',
             'grades' => 'required|array',
             'grades.*.student_id' => 'required|exists:students,id',
-            'grades.*.score' => 'nullable|numeric|min:0',
+            'grades.*.score' => 'nullable|numeric|min:0|max:'.$maxScore,
             'grades.*.is_absent' => 'nullable|boolean',
             'grades.*.comment' => 'nullable|string|max:255',
+        ], [
+            'grades.*.score.max' => "Une note ne peut pas dépasser le barème ({$maxScore}).",
+            'grades.*.score.min' => 'Une note ne peut pas être négative.',
         ]);
 
-        $teacher = $user->teacher ?? Teacher::first();
+        $period = Period::with('academicYear')->find($validated['period_id']);
+        if ($period && ($period->is_closed || $period->academicYear?->is_closed)) {
+            return response()->json([
+                'success' => false,
+                'message' => "La période {$period->name} est clôturée. Aucune note ne peut y être enregistrée.",
+            ], 422);
+        }
+
+        $restrictedTeacher = $this->getRestrictedTeacher($user);
+        if ($restrictedTeacher) {
+            $activeYear = AcademicYear::getActive();
+            $isAssigned = TeacherAssignment::where('academic_year_id', $activeYear?->id ?? 0)
+                ->where('teacher_id', $restrictedTeacher->id)
+                ->where('class_id', $validated['class_id'])
+                ->where('subject_id', $validated['subject_id'])
+                ->exists();
+
+            if (! $isAssigned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès non autorisé. Vous n\'êtes pas affecté à cette classe pour cette matière.',
+                ], 403);
+            }
+        }
+
+        $teacher = $user->teacher ?? ($user->hasRole('Enseignant') ? Teacher::where('user_id', $user->id)->first() : null) ?? Teacher::query()->first();
 
         $savedEvaluation = DB::transaction(function () use ($validated, $teacher) {
             $evaluation = Evaluation::create([
@@ -418,17 +646,198 @@ class SchoolApiController extends Controller
     }
 
     /**
+     * Consulter le détail d'une évaluation et l'historique complet de ses notes.
+     */
+    public function evaluationDetails(int $id, Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $adminRoles = ['Super Admin', 'Directeur', 'Censeur'];
+
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
+
+        $evaluation = Evaluation::with([
+            'schoolClass.level.cycle',
+            'subject',
+            'period.academicYear',
+            'teacher.user',
+            'grades.student',
+        ])->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId))
+            ->findOrFail($id);
+
+        if ($user->teacher && $evaluation->teacher_id !== $user->teacher->id && ! $user->hasRole($adminRoles)) {
+            $isAssigned = TeacherAssignment::where('teacher_id', $user->teacher->id)
+                ->where('class_id', $evaluation->class_id)
+                ->where('subject_id', $evaluation->subject_id)
+                ->exists();
+
+            if (! $isAssigned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès non autorisé à cette évaluation.',
+                ], 403);
+            }
+        }
+
+        $academicYearId = $evaluation->period?->academic_year_id ?? AcademicYear::getActive()?->id ?? 0;
+
+        $enrollments = Enrollment::query()
+            ->where('enrollments.class_id', $evaluation->class_id)
+            ->where('enrollments.academic_year_id', $academicYearId)
+            ->whereIn('enrollments.status', ['VALIDE', 'EN_ATTENTE'])
+            ->join('students', 'enrollments.student_id', '=', 'students.id')
+            ->orderBy('students.last_name')
+            ->orderBy('students.first_name')
+            ->select('enrollments.*')
+            ->with('student')
+            ->get();
+
+        $existingGrades = $evaluation->grades->keyBy('student_id');
+
+        $studentsData = $enrollments
+            ->filter(fn ($e) => $e->student)
+            ->map(function ($enrollment) use ($existingGrades) {
+                $student = $enrollment->student;
+                $grade = $existingGrades->get($student->id);
+
+                return [
+                    'student_id' => $student->id,
+                    'grade_id' => $grade?->id,
+                    'matricule' => $student->matricule,
+                    'first_name' => $student->first_name,
+                    'last_name' => $student->last_name,
+                    'name' => "{$student->last_name} {$student->first_name}",
+                    'gender' => $student->gender,
+                    'photo_path' => $student->photo_path,
+                    'score' => $grade?->score !== null ? (float) $grade->score : null,
+                    'is_absent' => (bool) ($grade?->is_absent ?? false),
+                    'comment' => $grade?->comment ?? '',
+                ];
+            })
+            ->values();
+
+        $validGrades = $evaluation->grades->whereNotNull('score');
+        $avg = $validGrades->isNotEmpty() ? round((float) $validGrades->avg('score'), 2) : null;
+        $min = $validGrades->isNotEmpty() ? round((float) $validGrades->min('score'), 2) : null;
+        $max = $validGrades->isNotEmpty() ? round((float) $validGrades->max('score'), 2) : null;
+
+        return response()->json([
+            'success' => true,
+            'evaluation' => [
+                'id' => $evaluation->id,
+                'title' => $evaluation->title,
+                'type' => $evaluation->type ?? 'DEVOIR',
+                'class_id' => $evaluation->class_id,
+                'class_name' => $evaluation->schoolClass?->name ?? 'Classe',
+                'cycle' => $evaluation->schoolClass?->level?->cycle?->name ?? 'Général',
+                'subject_id' => $evaluation->subject_id,
+                'subject_name' => $evaluation->subject?->name ?? 'Matière',
+                'period_id' => $evaluation->period_id,
+                'period_name' => $evaluation->period?->name ?? 'Période',
+                'academic_year' => $evaluation->period?->academicYear?->name ?? 'Année active',
+                'date' => $evaluation->evaluation_date?->format('d/m/Y') ?? '',
+                'max_score' => (float) ($evaluation->max_score ?? 20),
+                'coefficient' => (int) ($evaluation->coefficient ?? 1),
+                'teacher_name' => $evaluation->teacher?->user?->name ?? 'Enseignant',
+                'stats' => [
+                    'total_students' => $enrollments->count(),
+                    'graded_count' => $validGrades->count(),
+                    'absent_count' => $evaluation->grades->where('is_absent', true)->count(),
+                    'class_average' => $avg,
+                    'min_score' => $min,
+                    'max_score' => $max,
+                ],
+                'students' => $studentsData,
+            ],
+        ]);
+    }
+
+    /**
+     * Mettre à jour les notes d'une évaluation existante.
+     */
+    public function updateEvaluationGrades(int $id, Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $adminRoles = ['Super Admin', 'Directeur', 'Censeur'];
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
+        $evaluation = Evaluation::with('period.academicYear')
+            ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId))
+            ->findOrFail($id);
+
+        if ($evaluation->period?->is_closed || $evaluation->period?->academicYear?->is_closed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cette période est clôturée : les notes ne peuvent plus être modifiées.',
+            ], 422);
+        }
+
+        if ($user->teacher && $evaluation->teacher_id !== $user->teacher->id && ! $user->hasRole($adminRoles)) {
+            return response()->json(['success' => false, 'message' => 'Action non autorisée.'], 403);
+        }
+
+        $effectiveMaxScore = is_numeric($request->input('max_score'))
+            ? (float) $request->input('max_score')
+            : (float) $evaluation->max_score;
+
+        $validated = $request->validate([
+            'title' => 'nullable|string|max:125',
+            'max_score' => 'nullable|numeric|min:1|max:100',
+            'grades' => 'required|array',
+            'grades.*.student_id' => 'required|exists:students,id',
+            'grades.*.score' => 'nullable|numeric|min:0|max:'.$effectiveMaxScore,
+            'grades.*.is_absent' => 'nullable|boolean',
+            'grades.*.comment' => 'nullable|string|max:255',
+        ], [
+            'grades.*.score.max' => "Une note ne peut pas dépasser le barème ({$effectiveMaxScore}).",
+            'grades.*.score.min' => 'Une note ne peut pas être négative.',
+        ]);
+
+        DB::transaction(function () use ($evaluation, $validated) {
+            if (! empty($validated['title'])) {
+                $evaluation->title = $validated['title'];
+            }
+            if (! empty($validated['max_score'])) {
+                $evaluation->max_score = $validated['max_score'];
+            }
+            $evaluation->save();
+
+            foreach ($validated['grades'] as $g) {
+                Grade::updateOrCreate(
+                    [
+                        'evaluation_id' => $evaluation->id,
+                        'student_id' => $g['student_id'],
+                    ],
+                    [
+                        'score' => isset($g['score']) && $g['score'] !== '' && $g['score'] !== null ? (float) $g['score'] : null,
+                        'is_absent' => ! empty($g['is_absent']),
+                        'comment' => $g['comment'] ?? null,
+                    ]
+                );
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Notes de l\'évaluation mises à jour avec succès.',
+        ]);
+    }
+
+    /**
      * Consultation des Bulletins Scolaires Officiels (Report Cards).
      */
     public function reportCards(Request $request, ReportCardService $reportCardService): JsonResponse
     {
         $user = $request->user();
         $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
         $childrenList = [];
         $targetStudents = collect();
 
+        $enrollmentsWithClass = ['enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle')];
+
         if ($user->guardian) {
-            $children = $user->guardian->students()->with(['enrollments.schoolClass.level.cycle'])->get();
+            $children = $user->guardian->students()->with($enrollmentsWithClass)->get();
             $childrenList = $children->map(function ($st) {
                 $schoolClass = $st->enrollments->last()?->schoolClass;
 
@@ -446,9 +855,9 @@ class SchoolApiController extends Controller
                 ? $children->where('id', $requestedId)->values()
                 : $children;
         } elseif ($user->student) {
-            $targetStudents = collect([$user->student->load('enrollments.schoolClass.level.cycle')]);
+            $targetStudents = collect([$user->student->load($enrollmentsWithClass)]);
         } elseif ($request->query('student_id')) {
-            $st = Student::with('enrollments.schoolClass.level.cycle')->find((int) $request->query('student_id'));
+            $st = Student::with($enrollmentsWithClass)->find((int) $request->query('student_id'));
             if ($st) {
                 $targetStudents = collect([$st]);
             }
@@ -458,6 +867,7 @@ class SchoolApiController extends Controller
         foreach ($targetStudents as $student) {
             $storedCards = ReportCard::with(['period', 'schoolClass.level.cycle'])
                 ->where('student_id', $student->id)
+                ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->orderByDesc('period_id')
                 ->get();
 
@@ -487,6 +897,7 @@ class SchoolApiController extends Controller
                         'matricule' => $student->matricule,
                         'class_name' => $rc->schoolClass?->name ?? '',
                         'cycle' => $rc->schoolClass?->level?->cycle?->name ?? '',
+                        'grading_scale' => (int) ($rc->schoolClass?->defaultMaxScore() ?? ($rc->period?->type === 'TRIMESTRE' ? 10 : 20)),
                         'period_name' => $rc->period?->name ?? 'Période',
                         'general_average' => round((float) $rc->general_average, 2),
                         'rank' => $rc->rank,
@@ -565,11 +976,20 @@ class SchoolApiController extends Controller
             ], 403);
         }
 
-        $query = Invoice::with(['student.enrollments.schoolClass.level.cycle', 'feeType', 'payments']);
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
+
+        $query = Invoice::with([
+            'student.enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle'),
+            'feeType',
+            'payments',
+        ])->where('academic_year_id', $activeYearId);
         $childrenList = [];
 
         if ($user->guardian) {
-            $children = $user->guardian->students()->with(['enrollments.schoolClass.level.cycle'])->get();
+            $children = $user->guardian->students()
+                ->with(['enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle')])
+                ->get();
             $childrenList = $children->map(function ($st) {
                 $schoolClass = $st->enrollments->last()?->schoolClass;
 
@@ -658,6 +1078,98 @@ class SchoolApiController extends Controller
     }
 
     /**
+     * Signaler une indiscipline d'un élève à l'administration.
+     */
+    public function reportDiscipline(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'student_id' => 'required|integer|exists:students,id',
+            'class_id' => 'nullable|integer|exists:classes,id',
+            'incident_type' => 'required|string|max:120',
+            'gravity' => 'required|string|max:40',
+            'description' => 'required|string|min:5|max:3000',
+        ]);
+
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
+
+        $student = Student::with([
+            'guardians',
+            'enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass'),
+        ])->findOrFail($validated['student_id']);
+        $schoolClass = ! empty($validated['class_id'])
+            ? SchoolClass::where('academic_year_id', $activeYearId)->find($validated['class_id'])
+            : $student->enrollments->last()?->schoolClass;
+
+        $classId = $schoolClass?->id;
+        $className = $schoolClass?->name ?? 'Classe inconnue';
+        $studentName = trim("{$student->first_name} {$student->last_name}");
+        $guardian = $student->guardians->first();
+
+        $rawGravity = strtoupper(str_replace(['é', 'É', 'è', 'È'], 'E', (string) $validated['gravity']));
+        $gravityLabel = match ($rawGravity) {
+            'FAIBLE' => 'Faible',
+            'ELEVEE', 'GRAVE' => 'Élevée',
+            default => 'Moyenne',
+        };
+
+        $incidentType = trim((string) $validated['incident_type']);
+        $teacherName = $user->name;
+        $subject = "Signalement d'indiscipline ({$gravityLabel}) · {$studentName} ({$className})";
+
+        $body = "Signalement d'indiscipline transmis par l'enseignant : {$teacherName}\n\n"
+            ."• Élève concerné : {$studentName} (Matricule : ".($student->matricule ?? 'N/A').")\n"
+            ."• Classe : {$className}\n"
+            ."• Motif / Infraction : {$incidentType}\n"
+            ."• Degré de gravité : {$gravityLabel}\n"
+            ."• Date et heure : ".now()->format('d/m/Y à H:i')."\n\n"
+            ."Circonstances & faits constatés :\n"
+            .trim((string) $validated['description']);
+
+        $msg = SchoolMessage::create([
+            'sender_id' => $user->id,
+            'recipient_id' => null, // Transmis directement à l'administration
+            'guardian_id' => null, // Canal interne Enseignant <-> Administration (ne pas exposer au parent)
+            'student_id' => $student->id,
+            'class_id' => $classId,
+            'category' => 'DISCIPLINE',
+            'subject' => $subject,
+            'body' => $body,
+            'is_from_school' => false,
+            'is_automated' => false,
+            'is_broadcast' => false,
+            'is_read' => false,
+            'metadata' => [
+                'incident_type' => $incidentType,
+                'gravity' => $gravityLabel,
+                'teacher_id' => $user->teacher?->id,
+                'teacher_name' => $teacherName,
+                'student_name' => $studentName,
+                'student_matricule' => $student->matricule,
+                'class_name' => $className,
+                'description' => trim((string) $validated['description']),
+                'reported_at' => now()->toIso8601String(),
+            ],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Le signalement d'indiscipline pour {$studentName} a été transmis à l'administration avec succès.",
+            'data' => [
+                'id' => $msg->id,
+                'student_id' => $student->id,
+                'student_name' => $studentName,
+                'class_name' => $className,
+                'category' => $msg->category,
+                'subject' => $msg->subject,
+                'created_at' => $msg->created_at?->format('d/m/Y H:i'),
+            ],
+        ], 201);
+    }
+
+    /**
      * Messagerie interne & Notifications (Web <-> Mobile).
      */
     public function messages(Request $request): JsonResponse
@@ -676,6 +1188,7 @@ class SchoolApiController extends Controller
 
         $adminRoles = ['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Comptable', 'Fondatrice'];
         $isAdmin = $user->hasRole($adminRoles);
+        $role = $isAdmin ? 'admin' : ($user->guardian ? 'parent' : ($user->student ? 'student' : ($user->teacher ? 'teacher' : 'user')));
 
         $query = SchoolMessage::with(['guardian', 'student.enrollments.schoolClass', 'sender'])
             ->latest();
@@ -710,17 +1223,17 @@ class SchoolApiController extends Controller
                         ->orWhere('recipient_id', $user->id)
                         ->orWhere('sender_id', $user->id);
                 }
-            });
+            })->where('category', '!=', 'DISCIPLINE');
         } elseif ($user->student) {
-            // Un élève ne doit JAMAIS voir les messages d'absence/retard (visibles au parent et à l'administration uniquement)
+            // Un élève ne doit JAMAIS voir les messages d'absence/retard/discipline
             $query->where('student_id', $user->student->id)
                 ->where(function ($q) use ($user) {
                     $q->where('recipient_id', $user->id)
                         ->orWhereNull('recipient_id');
                 })
-                ->whereNotIn('category', ['ABSENCE', 'RETARD']);
+                ->whereNotIn('category', ['ABSENCE', 'RETARD', 'DISCIPLINE']);
         } elseif ($user->teacher && ! $isAdmin) {
-            // Un enseignant ne voit que ses messages directs et JAMAIS les alertes d'absence aux parents
+            // Un enseignant ne voit que ses échanges directs avec la direction (signalements, réponses) et JAMAIS les alertes d'absence aux parents
             $query->where(function ($q) use ($user) {
                 $q->where('recipient_id', $user->id)
                     ->orWhere(function ($sub) use ($user) {
@@ -735,7 +1248,7 @@ class SchoolApiController extends Controller
                 $q->where('recipient_id', $user->id)
                     ->orWhere('sender_id', $user->id);
             })
-                ->whereNotIn('category', ['ABSENCE', 'RETARD']);
+                ->whereNotIn('category', ['ABSENCE', 'RETARD', 'DISCIPLINE']);
         }
 
         if ($request->filled('category')) {
@@ -743,14 +1256,28 @@ class SchoolApiController extends Controller
         }
 
         $messages = $query->with(['student.enrollments.schoolClass', 'guardian', 'sender'])->take(50)->get();
-        $unreadCount = $messages->where('is_from_school', true)->where('is_read', false)->count();
+        $unreadCount = $messages->filter(function ($m) use ($isAdmin, $user) {
+            if ($m->is_read) {
+                return false;
+            }
+            if ($isAdmin) {
+                return ! $m->is_from_school;
+            }
+
+            return $m->is_from_school && $m->sender_id !== $user->id;
+        })->count();
 
         return response()->json([
             'success' => true,
+            'role' => $role,
             'children' => $childrenList,
             'unread_count' => $unreadCount,
-            'messages' => $messages->map(function ($m) {
+            'messages' => $messages->map(function ($m) use ($isAdmin, $user) {
                 $schoolClass = $m->student?->enrollments->last()?->schoolClass;
+                $senderRole = $m->is_from_school ? 'school' : ($m->guardian_id ? 'parent' : 'teacher');
+                $isMine = $isAdmin
+                    ? (bool) $m->is_from_school
+                    : ($m->sender_id === $user->id || (! $m->is_from_school && $user->guardian && $m->guardian_id === $user->guardian->id));
 
                 return [
                     'id' => $m->id,
@@ -758,15 +1285,21 @@ class SchoolApiController extends Controller
                     'subject' => $m->subject,
                     'body' => $m->body,
                     'is_from_school' => (bool) $m->is_from_school,
+                    'is_mine' => $isMine,
                     'is_automated' => (bool) $m->is_automated,
                     'is_broadcast' => (bool) $m->is_broadcast,
                     'is_read' => (bool) $m->is_read,
+                    'sender_id' => $m->sender_id,
+                    'recipient_id' => $m->recipient_id,
+                    'sender_role' => $senderRole,
                     'student_id' => $m->student_id,
                     'student_name' => $m->student ? "{$m->student->first_name} {$m->student->last_name}" : null,
                     'class_name' => $schoolClass?->name ?? '',
                     'guardian_id' => $m->guardian_id,
                     'guardian_name' => $m->guardian ? "{$m->guardian->first_name} {$m->guardian->last_name}" : null,
-                    'sender_name' => $m->sender?->name ?? ($m->is_from_school ? 'Administration CSP Les Rois du Sahel' : 'Parent d\'élève'),
+                    'sender_name' => $m->is_from_school
+                        ? ($m->sender?->name ?? 'Administration CSP Les Rois du Sahel')
+                        : ($m->guardian ? "{$m->guardian->first_name} {$m->guardian->last_name}" : ($m->sender?->name ?? 'Enseignant')),
                     'date' => $m->created_at?->format('d/m/Y H:i') ?? '',
                 ];
             })->values(),
@@ -783,6 +1316,7 @@ class SchoolApiController extends Controller
         $validated = $request->validate([
             'student_id' => 'nullable|exists:students,id',
             'guardian_id' => 'nullable|exists:guardians,id',
+            'recipient_id' => 'nullable|integer|exists:users,id',
             'category' => 'nullable|string|max:40',
             'subject' => 'required|string|max:191',
             'body' => 'required|string|max:3000',
@@ -808,23 +1342,26 @@ class SchoolApiController extends Controller
             ]);
         }
 
-        $isFromSchool = ! $user->guardian && ! $user->student;
-        $guardianId = $user->guardian?->id ?? ($validated['guardian_id'] ?? null);
+        $adminRoles = ['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Comptable', 'Fondatrice'];
+        $isAdmin = $user->hasRole($adminRoles);
+        $isFromSchool = $isAdmin && ! $user->guardian && ! $user->student;
+        $guardianId = $user->guardian?->id ?? ($isAdmin ? ($validated['guardian_id'] ?? null) : null);
         $studentId = $validated['student_id'] ?? null;
+        $explicitRecipientId = $isAdmin ? ($validated['recipient_id'] ?? null) : null;
 
         if ($user->guardian && ! $studentId) {
             $studentId = $user->guardian->students()->first()?->id;
         }
-        if (! $guardianId && $studentId) {
+        if ($isAdmin && ! $guardianId && ! $explicitRecipientId && $studentId) {
             $student = Student::with('guardians')->find($studentId);
             $guardianId = $student?->guardians->first()?->id;
         }
 
-        $targetGuardian = $guardianId ? Guardian::find($guardianId) : null;
+        $targetGuardian = $guardianId ? Guardian::query()->find($guardianId) : null;
 
         $msg = SchoolMessage::create([
             'sender_id' => $user->id,
-            'recipient_id' => $isFromSchool ? $targetGuardian?->user_id : null,
+            'recipient_id' => $explicitRecipientId ?: ($isFromSchool ? $targetGuardian?->user_id : null),
             'guardian_id' => $guardianId,
             'student_id' => $studentId,
             'category' => strtoupper($validated['category'] ?? 'MESSAGE'),

@@ -6,9 +6,23 @@
                 <p class="text-xs text-slate-400 font-semibold mt-0.5">{{ $schoolClass->level->cycle->name }} · {{ $activeYear?->name ?? '–' }}</p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="{{ route('attendances.index') }}" class="px-4 py-2.5 text-xs font-black bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition shadow-md">
-                    Retour
-                </a>
+                @php
+                    $isTeacherOnly = (auth()->user()?->teacher !== null || auth()->user()?->hasRole('Enseignant'))
+                        && !auth()->user()?->hasRole(['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Fondatrice', 'Comptable']);
+                @endphp
+                @if($isTeacherOnly)
+                    <a href="{{ route('portal.teacher') }}" class="px-4 py-2.5 text-xs font-black bg-purple-100 text-purple-950 rounded-xl hover:bg-purple-200 transition shadow-sm flex items-center gap-1.5">
+                        <span>←</span>
+                        <span>Mon Espace Enseignant</span>
+                    </a>
+                    <a href="{{ route('attendances.index') }}" class="px-4 py-2.5 text-xs font-black bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition shadow-sm">
+                        Mes classes affectées
+                    </a>
+                @else
+                    <a href="{{ route('attendances.index') }}" class="px-4 py-2.5 text-xs font-black bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition shadow-sm">
+                        ← Retour aux classes
+                    </a>
+                @endif
                 <a href="{{ route('attendances.create', ['class_id' => $schoolClass->id]) }}" class="px-4 py-2.5 text-xs font-black bg-purple-900 text-white rounded-xl hover:bg-purple-800 transition shadow-md">
                     + Nouvelle Feuille
                 </a>

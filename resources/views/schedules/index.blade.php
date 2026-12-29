@@ -1,10 +1,13 @@
+@php
+    $isRestrictedTeacher = $isRestrictedTeacher ?? false;
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <h2 class="font-black text-2xl text-purple-950 leading-tight tracking-tight flex items-center gap-2">
                     <span>📅</span>
-                    <span>Emplois du Temps Hebdomadaires</span>
+                    <span>{{ $isRestrictedTeacher ? 'Mon Emploi du Temps' : 'Emplois du Temps Hebdomadaires' }}</span>
                 </h2>
                 <p class="text-xs text-slate-500 mt-1 flex items-center gap-2">
                     @if ($activeYear)
@@ -18,11 +21,13 @@
                 </p>
             </div>
             <div class="flex items-center gap-2 no-print">
-                <a href="{{ route('schedules.create', ['class_id' => $selectedClassId]) }}"
-                    class="px-4 py-2 bg-gradient-to-r from-purple-950 to-indigo-950 hover:from-purple-900 hover:to-indigo-900 text-white text-xs font-black rounded-xl shadow-sm transition flex items-center gap-1.5">
-                    <span>➕</span>
-                    <span>Nouveau Créneau</span>
-                </a>
+                @if ($isRestrictedTeacher)
+                    <a href="{{ route('portal.teacher') }}"
+                        class="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-950 border border-purple-200 text-xs font-black rounded-xl shadow-2xs transition flex items-center gap-1.5">
+                        <span>←</span>
+                        <span>Mon Espace Enseignant</span>
+                    </a>
+                @endif
                 <button onclick="window.print()"
                     class="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl shadow-2xs transition flex items-center gap-1.5">
                     🖨️ Imprimer
@@ -62,17 +67,6 @@
     }">
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            {{-- ── ALERTES ─────────────────────────────────────────────── --}}
-            @if (session('status'))
-                <div
-                    class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-center gap-3 shadow-xs">
-                    <span class="text-2xl">✅</span>
-                    <div>
-                        <div class="font-black text-sm text-emerald-900">Succès !</div>
-                        <div class="text-xs text-emerald-800">{{ session('status') }}</div>
-                    </div>
-                </div>
-            @endif
 
             @if ($errors->has('conflict'))
                 <div
@@ -91,70 +85,85 @@
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     {{-- Onglets Vue Classe / Vue Enseignant --}}
                     <div class="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl">
-                        <a href="{{ route('schedules.index', ['view_type' => 'class', 'class_id' => $selectedClassId]) }}"
-                            class="px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 {{ $viewType === 'class' ? 'bg-purple-950 text-white shadow-xs' : 'text-slate-600 hover:text-purple-950' }}">
-                            <span>🏫</span>
-                            <span>Vue par Classe</span>
-                        </a>
-                        <a href="{{ route('schedules.index', ['view_type' => 'teacher', 'teacher_id' => $selectedTeacherId]) }}"
-                            class="px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 {{ $viewType === 'teacher' ? 'bg-purple-950 text-white shadow-xs' : 'text-slate-600 hover:text-purple-950' }}">
-                            <span>👨‍🏫</span>
-                            <span>Vue par Enseignant</span>
-                        </a>
+                        @if ($isRestrictedTeacher)
+                            <a href="{{ route('schedules.index', ['view_type' => 'teacher']) }}"
+                                class="px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 {{ $viewType === 'teacher' ? 'bg-purple-950 text-white shadow-xs' : 'text-slate-600 hover:text-purple-950' }}">
+                                <span>👨‍🏫</span>
+                                <span>Mon Planning Personnel</span>
+                            </a>
+                            <a href="{{ route('schedules.index', ['view_type' => 'class', 'class_id' => $selectedClassId]) }}"
+                                class="px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 {{ $viewType === 'class' ? 'bg-purple-950 text-white shadow-xs' : 'text-slate-600 hover:text-purple-950' }}">
+                                <span>🏫</span>
+                                <span>Mes Classes Affectées</span>
+                            </a>
+                        @else
+                            <a href="{{ route('schedules.index', ['view_type' => 'class', 'class_id' => $selectedClassId]) }}"
+                                class="px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 {{ $viewType === 'class' ? 'bg-purple-950 text-white shadow-xs' : 'text-slate-600 hover:text-purple-950' }}">
+                                <span>🏫</span>
+                                <span>Vue par Classe</span>
+                            </a>
+                            <a href="{{ route('schedules.index', ['view_type' => 'teacher', 'teacher_id' => $selectedTeacherId]) }}"
+                                class="px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 {{ $viewType === 'teacher' ? 'bg-purple-950 text-white shadow-xs' : 'text-slate-600 hover:text-purple-950' }}">
+                                <span>👨‍🏫</span>
+                                <span>Vue par Enseignant</span>
+                            </a>
+                        @endif
                     </div>
 
                     {{-- Formulaire de Sélection Rapide --}}
-                    <form method="GET" action="{{ route('schedules.index') }}"
-                        class="flex items-center gap-3 flex-1 md:justify-end">
-                        <input type="hidden" name="view_type" value="{{ $viewType }}">
+                    @if (!($isRestrictedTeacher && $viewType === 'teacher'))
+                        <form method="GET" action="{{ route('schedules.index') }}"
+                            class="flex items-center gap-3 flex-1 md:justify-end">
+                            <input type="hidden" name="view_type" value="{{ $viewType }}">
 
-                        @if ($viewType === 'teacher')
-                            <label for="teacher_id" class="text-xs font-extrabold text-slate-700 shrink-0">👨‍🏫
-                                Enseignant :</label>
-                            <select id="teacher_id" name="teacher_id" onchange="this.form.submit()"
-                                class="text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600 min-w-[260px]">
-                                <option value="">🌐 Tous les enseignants (Grilles globales)</option>
-                                @foreach ($teachers as $t)
-                                    <option value="{{ $t->id }}"
-                                        {{ $selectedTeacherId == $t->id ? 'selected' : '' }}>
-                                        👨‍🏫 {{ $t->user->name }}{{ $t->speciality ? ' — ' . $t->speciality : '' }}
-                                        ({{ $t->schedules->count() }} cours)
-                                    </option>
-                                @endforeach
-                            </select>
-                        @else
-                            <label for="class_id" class="text-xs font-extrabold text-slate-700 shrink-0">🏫 Classe
-                                :</label>
-                            <select id="class_id" name="class_id" onchange="this.form.submit()"
-                                class="text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600 min-w-[260px]">
-                                <option value="">🌐 Toutes les classes (Grilles globales)</option>
-                                @php
-                                    $classesByCycle = $classes->groupBy(fn($c) => $c->level->cycle->name ?? 'Autre');
-                                @endphp
-                                @foreach ($classesByCycle as $cycleName => $cycleClasses)
-                                    <optgroup label="── {{ strtoupper($cycleName) }} ──">
-                                        @foreach ($cycleClasses->groupBy(fn($c) => $c->level->name ?? 'Autre') as $levelName => $levelClasses)
-                                            @foreach ($levelClasses as $cls)
-                                                <option value="{{ $cls->id }}"
-                                                    {{ $selectedClassId == $cls->id ? 'selected' : '' }}>
-                                                    {{ $levelName }} • {{ $cls->name }}
-                                                    ({{ $cls->schedules->count() }} créneaux)
-                                                </option>
+                            @if ($viewType === 'teacher')
+                                <label for="teacher_id" class="text-xs font-extrabold text-slate-700 shrink-0">👨‍🏫
+                                    Enseignant :</label>
+                                <select id="teacher_id" name="teacher_id" onchange="this.form.submit()"
+                                    class="text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600 min-w-[260px]">
+                                    <option value="">🌐 Tous les enseignants (Grilles globales)</option>
+                                    @foreach ($teachers as $t)
+                                        <option value="{{ $t->id }}"
+                                            {{ $selectedTeacherId == $t->id ? 'selected' : '' }}>
+                                            👨‍🏫 {{ $t->user->name }}{{ $t->speciality ? ' — ' . $t->speciality : '' }}
+                                            ({{ $t->schedules_count ?? $t->schedules->count() }} cours)
+                                        </option>
+                                    @endforeach
+                                </select>
+                            @else
+                                <label for="class_id" class="text-xs font-extrabold text-slate-700 shrink-0">🏫 Classe
+                                    :</label>
+                                <select id="class_id" name="class_id" onchange="this.form.submit()"
+                                    class="text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600 min-w-[260px]">
+                                    <option value="">{{ $isRestrictedTeacher ? '🏫 Toutes mes classes affectées' : '🌐 Toutes les classes (Grilles globales)' }}</option>
+                                    @php
+                                        $classesByCycle = $classes->groupBy(fn($c) => $c->level->cycle->name ?? 'Autre');
+                                    @endphp
+                                    @foreach ($classesByCycle as $cycleName => $cycleClasses)
+                                        <optgroup label="── {{ strtoupper($cycleName) }} ──">
+                                            @foreach ($cycleClasses->groupBy(fn($c) => $c->level->name ?? 'Autre') as $levelName => $levelClasses)
+                                                @foreach ($levelClasses as $cls)
+                                                    <option value="{{ $cls->id }}"
+                                                        {{ $selectedClassId == $cls->id ? 'selected' : '' }}>
+                                                        {{ $levelName }} • {{ $cls->name }}
+                                                        ({{ $cls->schedules_count ?? $cls->schedules->count() }} créneaux)
+                                                    </option>
+                                                @endforeach
                                             @endforeach
-                                        @endforeach
-                                    </optgroup>
-                                @endforeach
-                            </select>
-                        @endif
+                                        </optgroup>
+                                    @endforeach
+                                </select>
+                            @endif
 
-                        @if ($selectedClassId || $selectedTeacherId)
-                            <a href="{{ route('schedules.index', ['view_type' => $viewType]) }}"
-                                class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
-                                title="Afficher toutes les grilles">
-                                ✕ Tous
-                            </a>
-                        @endif
-                    </form>
+                            @if ($selectedClassId || $selectedTeacherId)
+                                <a href="{{ route('schedules.index', ['view_type' => $viewType]) }}"
+                                    class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition"
+                                    title="Afficher toutes les grilles">
+                                    ✕ Tous
+                                </a>
+                            @endif
+                        </form>
+                    @endif
                 </div>
             </div>
 
@@ -205,7 +214,7 @@
                             @foreach ($cycleClassesList as $cls)
                                 @php
                                     $classSchedules = $cls->schedules;
-                                    $classTimeSlots = \App\Models\Schedule::extractTimeSlots($classSchedules, $cls->isPrimaire());
+                                    $classTimeSlots = \App\Models\Schedule::extractTimeSlots($classSchedules, $cls->isPrimaire(), $cls->isSecondary());
                                     $hasSchedules = $classSchedules->isNotEmpty();
                                 @endphp
 
@@ -230,19 +239,22 @@
                                         <div class="flex items-center gap-2 no-print">
                                             <a href="{{ route('schedules.index', ['view_type' => 'class', 'class_id' => $cls->id]) }}"
                                                 class="px-3.5 py-1.5 bg-purple-950 hover:bg-purple-900 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center gap-1.5">
-                                                <span>⚙️</span>
-                                                <span>Gérer & Programmer</span>
+                                                <span>👁️</span>
+                                                <span>Voir la grille</span>
                                             </a>
+                                            @if (!$isRestrictedTeacher)
+                                                <a href="{{ route('classes.show', $cls) }}"
+                                                    class="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-950 border border-purple-200 font-black text-xs rounded-xl transition flex items-center gap-1"
+                                                    title="Gérer les créneaux depuis la fiche classe">
+                                                    <span>🏫</span>
+                                                    <span>Fiche classe</span>
+                                                </a>
+                                            @endif
                                             <a href="{{ route('schedules.export-pdf', $cls) }}" target="_blank"
                                                 class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs rounded-xl transition flex items-center gap-1.5"
                                                 title="Exporter l'emploi du temps en PDF">
                                                 <span>📄</span>
                                                 <span>PDF</span>
-                                            </a>
-                                            <a href="{{ route('schedules.create', ['class_id' => $cls->id]) }}"
-                                                class="px-3 py-1.5 bg-white hover:bg-purple-50 text-purple-950 border border-slate-200 font-black text-xs rounded-xl transition"
-                                                title="Ajouter un créneau">
-                                                ➕
                                             </a>
                                         </div>
 
@@ -346,32 +358,34 @@
                                                                                             title="Détails">
                                                                                             👁️
                                                                                         </a>
-                                                                                        <div
-                                                                                            class="flex items-center gap-1">
-                                                                                            <button type="button"
-                                                                                                @click="openDuplicateModal({{ $slot->id }}, '{{ addslashes($slot->subject->name) }}', '{{ $slot->day_of_week }}', '{{ substr($slot->start_time, 0, 5) }}', '{{ substr($slot->end_time, 0, 5) }}')"
-                                                                                                class="text-[10px] p-0.5 text-purple-600 hover:bg-purple-100 rounded"
-                                                                                                title="Dupliquer">
-                                                                                                📋
-                                                                                            </button>
-                                                                                            <a href="{{ route('schedules.edit', $slot) }}"
-                                                                                                class="text-[10px] p-0.5 text-amber-600 hover:bg-amber-100 rounded"
-                                                                                                title="Modifier">
-                                                                                                ✏️
-                                                                                            </a>
-                                                                                            <form method="POST"
-                                                                                                action="{{ route('schedules.destroy', $slot) }}"
-                                                                                                class="inline"
-                                                                                                data-confirm="Supprimer ce créneau ?">
-                                                                                                @csrf
-                                                                                                @method('DELETE')
-                                                                                                <button type="submit"
-                                                                                                    class="text-[10px] p-0.5 text-rose-600 hover:bg-rose-100 rounded"
-                                                                                                    title="Supprimer">
-                                                                                                    🗑️
+                                                                                        @if (!$isRestrictedTeacher)
+                                                                                            <div
+                                                                                                class="flex items-center gap-1">
+                                                                                                <button type="button"
+                                                                                                    @click="openDuplicateModal({{ $slot->id }}, '{{ addslashes($slot->subject->name) }}', '{{ $slot->day_of_week }}', '{{ substr($slot->start_time, 0, 5) }}', '{{ substr($slot->end_time, 0, 5) }}')"
+                                                                                                    class="text-[10px] p-0.5 text-purple-600 hover:bg-purple-100 rounded"
+                                                                                                    title="Dupliquer">
+                                                                                                    📋
                                                                                                 </button>
-                                                                                            </form>
-                                                                                        </div>
+                                                                                                <a href="{{ route('schedules.edit', $slot) }}"
+                                                                                                    class="text-[10px] p-0.5 text-amber-600 hover:bg-amber-100 rounded"
+                                                                                                    title="Modifier">
+                                                                                                    ✏️
+                                                                                                </a>
+                                                                                                <form method="POST"
+                                                                                                    action="{{ route('schedules.destroy', $slot) }}"
+                                                                                                    class="inline"
+                                                                                                    data-confirm="Supprimer ce créneau ?">
+                                                                                                    @csrf
+                                                                                                    @method('DELETE')
+                                                                                                    <button type="submit"
+                                                                                                        class="text-[10px] p-0.5 text-rose-600 hover:bg-rose-100 rounded"
+                                                                                                        title="Supprimer">
+                                                                                                        🗑️
+                                                                                                    </button>
+                                                                                                </form>
+                                                                                            </div>
+                                                                                        @endif
                                                                                     </div>
                                                                                 </div>
                                                                             @endforeach
@@ -395,10 +409,12 @@
                                             class="py-6 text-center text-slate-400 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
                                             <p class="text-xs font-semibold">Aucun créneau programmé pour cette classe.
                                             </p>
-                                            <a href="{{ route('schedules.create', ['class_id' => $cls->id]) }}"
-                                                class="inline-flex items-center gap-1 mt-2 text-xs font-bold text-purple-900 hover:underline">
-                                                ➕ Programmer le 1er cours
-                                            </a>
+                                            @if (!$isRestrictedTeacher)
+                                                <a href="{{ route('classes.show', $cls) }}"
+                                                    class="inline-flex items-center gap-1 mt-2 text-xs font-bold text-purple-900 hover:underline">
+                                                    🏫 Ouvrir la fiche classe pour programmer →
+                                                </a>
+                                            @endif
                                         </div>
                                     @endif
 
@@ -413,215 +429,6 @@
                 {{-- CASE 2 : VUE DÉTAILLÉE D'UNE CLASSE SPÉCIFIQUE (GRILLE MATRICIELLE)      --}}
                 {{-- ========================================================================= --}}
             @elseif ($viewType === 'class' && $selectedClass)
-                {{-- Formulaire Intelligent d'Ajout Rapide --}}
-                <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5 no-print"
-                    x-data="{
-                        subjectId: '{{ old('subject_id', $classAssignments->first()?->subject_id ?? ($subjects->first()?->id ?? '')) }}',
-                        teacherId: '{{ old('teacher_id', $classAssignments->first()?->teacher_id ?? ($teachers->first()?->id ?? '')) }}',
-                        assignedTeacherName: '',
-                        isOfficial: false,
-                        isManualOverride: false,
-                        assignments: {{ Js::from(
-                            $classAssignments->map(
-                                fn($a) => [
-                                    'id' => $a->id,
-                                    'subject_id' => (string) $a->subject_id,
-                                    'subject_name' => $a->subject?->name ?? '',
-                                    'teacher_id' => (string) $a->teacher_id,
-                                    'teacher_name' => $a->teacher?->user?->name ?? '',
-                                ],
-                            ),
-                        ) }},
-                        init() {
-                            this.syncTeacherFromSubject(false);
-                        },
-                        onSubjectChange() {
-                            this.isManualOverride = false;
-                            this.syncTeacherFromSubject(true);
-                        },
-                        syncTeacherFromSubject(forceSelect = true) {
-                            const found = this.assignments.find(a => String(a.subject_id) === String(this.subjectId));
-                            if (found) {
-                                this.isOfficial = true;
-                                this.assignedTeacherName = found.teacher_name;
-                                if (forceSelect || !this.isManualOverride) {
-                                    this.teacherId = String(found.teacher_id);
-                                }
-                            } else {
-                                this.isOfficial = false;
-                                this.assignedTeacherName = '';
-                            }
-                        },
-                        onTeacherChange() {
-                            const found = this.assignments.find(a => String(a.subject_id) === String(this.subjectId));
-                            if (found && String(this.teacherId) !== String(found.teacher_id)) {
-                                this.isManualOverride = true;
-                            } else {
-                                this.isManualOverride = false;
-                            }
-                        }
-                    }">
-                    <div
-                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-3">
-                        <div class="flex items-center gap-2">
-                            <span class="text-xl">➕</span>
-                            <h3 class="text-sm font-black text-purple-950">
-                                Programmer un cours pour <span
-                                    class="text-purple-700">{{ $selectedClass->level->cycle->name }} •
-                                    {{ $selectedClass->level->name }} • {{ $selectedClass->name }}</span>
-                            </h3>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            @if ($classAssignments->isNotEmpty())
-                                <span
-                                    class="px-2.5 py-1 rounded-lg text-[11px] font-black bg-purple-100 text-purple-900 border border-purple-200">
-                                    🔗 {{ $classAssignments->count() }} matière(s) affectée(s) à cette classe
-                                </span>
-                            @endif
-
-                            @if ($schedules->flatten()->isNotEmpty())
-                                <form method="POST" action="{{ route('schedules.clear-class') }}"
-                                    data-confirm="Supprimer TOUS les créneaux de {{ $selectedClass->name }} ?">
-                                    @csrf
-                                    <input type="hidden" name="class_id" value="{{ $selectedClass->id }}">
-                                    <button type="submit"
-                                        class="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline">
-                                        🗑️ Vider
-                                    </button>
-                                </form>
-                            @endif
-                        </div>
-                    </div>
-
-                    <form method="POST" action="{{ route('schedules.store') }}" class="space-y-4">
-                        @csrf
-                        <input type="hidden" name="class_id" value="{{ $selectedClassId }}" />
-
-                        {{-- Ligne 1 : Horaires --}}
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                                <label for="day_of_week" class="block font-bold text-xs text-slate-700 mb-1">Jour
-                                    *</label>
-                                <select id="day_of_week" name="day_of_week" required
-                                    class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600">
-                                    @foreach ($daysList as $val => $label)
-                                        <option value="{{ $val }}"
-                                            {{ old('day_of_week') === $val ? 'selected' : '' }}>{{ $label }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div>
-                                <label for="start_time" class="block font-bold text-xs text-slate-700 mb-1">Heure
-                                    Début *</label>
-                                <input type="time" id="start_time" name="start_time" required
-                                    value="{{ old('start_time', '08:00') }}"
-                                    class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600" />
-                            </div>
-                            <div>
-                                <label for="end_time" class="block font-bold text-xs text-slate-700 mb-1">Heure Fin
-                                    *</label>
-                                <input type="time" id="end_time" name="end_time" required
-                                    value="{{ old('end_time', '10:00') }}"
-                                    class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600" />
-                            </div>
-                        </div>
-
-                        {{-- Ligne 2 : Matière & Enseignant --}}
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {{-- Matière --}}
-                            <div>
-                                <div class="flex items-center justify-between mb-1">
-                                    <label for="subject_id" class="block font-bold text-xs text-slate-700">Matière
-                                        *</label>
-                                    <span class="text-[10px] font-bold text-purple-700" x-show="isOfficial">🔗
-                                        Auto-liée</span>
-                                </div>
-                                <select id="subject_id" name="subject_id" x-model="subjectId"
-                                    @change="onSubjectChange()" required
-                                    class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600">
-                                    <option value="">-- Sélectionner une matière --</option>
-                                    @php
-                                        $assignedSubjectIds = $classAssignments->pluck('subject_id')->toArray();
-                                    @endphp
-                                    @if ($classAssignments->isNotEmpty())
-                                        <optgroup label="── Matières affectées à cette classe ──">
-                                            @foreach ($classAssignments as $assign)
-                                                <option value="{{ $assign->subject_id }}">
-                                                    ⭐ {{ $assign->subject?->name }} (Prof.
-                                                    {{ $assign->teacher?->user?->name }})
-                                                </option>
-                                            @endforeach
-                                        </optgroup>
-                                    @endif
-                                    <optgroup
-                                        label="── {{ $classAssignments->isNotEmpty() ? 'Autres matières' : 'Toutes les matières' }} ──">
-                                        @foreach ($subjects as $sbj)
-                                            @if (!in_array($sbj->id, $assignedSubjectIds))
-                                                <option value="{{ $sbj->id }}">
-                                                    {{ $sbj->name }}
-                                                </option>
-                                            @endif
-                                        @endforeach
-                                    </optgroup>
-                                </select>
-                            </div>
-
-                            {{-- Enseignant --}}
-                            <div>
-                                <label for="teacher_id" class="block font-bold text-xs text-slate-700 mb-1">Enseignant
-                                    *</label>
-                                <select id="teacher_id" name="teacher_id" x-model="teacherId"
-                                    @change="onTeacherChange()" required
-                                    class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600">
-                                    <option value="">-- Sélectionner un enseignant --</option>
-                                    @foreach ($teachers as $t)
-                                        <option value="{{ $t->id }}">
-                                            👨‍🏫
-                                            {{ $t->user->name }}{{ $t->speciality ? ' — ' . $t->speciality : '' }}
-                                        </option>
-                                    @endforeach
-                                </select>
-
-                                {{-- Indicateur dynamique de liaison intelligente --}}
-                                <div class="mt-1.5 text-[11px] leading-tight" x-cloak>
-                                    <template x-if="isOfficial && !isManualOverride">
-                                        <span
-                                            class="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                                            <span>✅</span>
-                                            <span>Attitré : <strong x-text="assignedTeacherName"></strong>
-                                                (auto-sélectionné)</span>
-                                        </span>
-                                    </template>
-                                    <template x-if="isOfficial && isManualOverride">
-                                        <span
-                                            class="inline-flex items-center gap-1 font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                                            <span>⚠️</span>
-                                            <span>Remplacement (Attitré : <strong
-                                                    x-text="assignedTeacherName"></strong>)</span>
-                                        </span>
-                                    </template>
-                                    <template x-if="!isOfficial && subjectId">
-                                        <span class="inline-flex items-center gap-1 text-slate-500 font-medium">
-                                            <span>ℹ️</span>
-                                            <span>Sélection manuelle de l'enseignant</span>
-                                        </span>
-                                    </template>
-                                </div>
-                            </div>
-
-                        </div>
-
-                        <div class="flex justify-end pt-1">
-                            <button type="submit"
-                                class="px-5 py-2.5 bg-gradient-to-r from-purple-950 to-indigo-950 hover:from-purple-900 hover:to-indigo-900 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-1.5">
-                                <span>➕</span>
-                                <span>Programmer le Cours</span>
-                            </button>
-                        </div>
-                    </form>
-                </div>
-
                 {{-- En-tête Grille Classe --}}
                 <div
                     class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
@@ -634,11 +441,30 @@
                             {{ $selectedClass->name }}
                         </h3>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-2.5">
                         <span
                             class="text-xs font-extrabold text-slate-600 bg-purple-50 px-3 py-1.5 rounded-xl border border-purple-100">
                             {{ $selectedClass->schedules->count() }} créneau(x)
                         </span>
+                        @if (!$isRestrictedTeacher)
+                            <a href="{{ route('classes.show', $selectedClass) }}"
+                                class="px-3.5 py-1.5 bg-purple-900 hover:bg-purple-800 text-white text-xs font-black rounded-xl shadow-xs transition flex items-center gap-1.5 no-print"
+                                title="Ajouter ou gérer les créneaux depuis la fiche classe">
+                                <span>🏫</span>
+                                <span>Fiche classe</span>
+                            </a>
+                            @if ($schedules->flatten()->isNotEmpty())
+                                <form method="POST" action="{{ route('schedules.clear-class') }}"
+                                    data-confirm="Supprimer TOUS les créneaux de {{ $selectedClass->name }} ?" class="no-print">
+                                    @csrf
+                                    <input type="hidden" name="class_id" value="{{ $selectedClass->id }}">
+                                    <button type="submit"
+                                        class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-black rounded-xl transition">
+                                        🗑️ Vider
+                                    </button>
+                                </form>
+                            @endif
+                        @endif
                         <a href="{{ route('schedules.export-pdf', $selectedClass) }}" target="_blank"
                             class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-xs transition flex items-center gap-1.5 no-print"
                             title="Exporter en PDF">
@@ -655,7 +481,7 @@
                 {{-- ── GRILLE MATRICIELLE CLASSE : LIGNES = HEURES, COLONNES = JOURS ── --}}
                 @php
                     $classSlots = $selectedClass->schedules;
-                    $classTimeSlots = \App\Models\Schedule::extractTimeSlots($classSlots, $selectedClass->isPrimaire());
+                    $classTimeSlots = \App\Models\Schedule::extractTimeSlots($classSlots, $selectedClass->isPrimaire(), $selectedClass->isSecondary());
                 @endphp
 
                 @if ($classSlots->isNotEmpty())
@@ -757,30 +583,32 @@
                                                                         title="Détails">
                                                                         👁️
                                                                     </a>
-                                                                    <div class="flex items-center gap-1">
-                                                                        <button type="button"
-                                                                            @click="openDuplicateModal({{ $slot->id }}, '{{ addslashes($slot->subject->name) }}', '{{ $slot->day_of_week }}', '{{ substr($slot->start_time, 0, 5) }}', '{{ substr($slot->end_time, 0, 5) }}')"
-                                                                            class="text-[10px] p-0.5 text-purple-600 hover:bg-purple-100 rounded"
-                                                                            title="Dupliquer">
-                                                                            📋
-                                                                        </button>
-                                                                        <a href="{{ route('schedules.edit', $slot) }}"
-                                                                            class="text-[10px] p-0.5 text-amber-600 hover:bg-amber-100 rounded"
-                                                                            title="Modifier">
-                                                                            ✏️
-                                                                        </a>
-                                                                        <form method="POST"
-                                                                            action="{{ route('schedules.destroy', $slot) }}"
-                                                                            class="inline"
-                                                                            data-confirm="Supprimer ce créneau ?">
-                                                                            @csrf @method('DELETE')
-                                                                            <button type="submit"
-                                                                                class="text-[10px] p-0.5 text-rose-600 hover:bg-rose-100 rounded"
-                                                                                title="Supprimer">
-                                                                                🗑️
+                                                                    @if (!$isRestrictedTeacher)
+                                                                        <div class="flex items-center gap-1">
+                                                                            <button type="button"
+                                                                                @click="openDuplicateModal({{ $slot->id }}, '{{ addslashes($slot->subject->name) }}', '{{ $slot->day_of_week }}', '{{ substr($slot->start_time, 0, 5) }}', '{{ substr($slot->end_time, 0, 5) }}')"
+                                                                                class="text-[10px] p-0.5 text-purple-600 hover:bg-purple-100 rounded"
+                                                                                title="Dupliquer">
+                                                                                📋
                                                                             </button>
-                                                                        </form>
-                                                                    </div>
+                                                                            <a href="{{ route('schedules.edit', $slot) }}"
+                                                                                class="text-[10px] p-0.5 text-amber-600 hover:bg-amber-100 rounded"
+                                                                                title="Modifier">
+                                                                                ✏️
+                                                                            </a>
+                                                                            <form method="POST"
+                                                                                action="{{ route('schedules.destroy', $slot) }}"
+                                                                                class="inline"
+                                                                                data-confirm="Supprimer ce créneau ?">
+                                                                                @csrf @method('DELETE')
+                                                                                <button type="submit"
+                                                                                    class="text-[10px] p-0.5 text-rose-600 hover:bg-rose-100 rounded"
+                                                                                    title="Supprimer">
+                                                                                    🗑️
+                                                                                </button>
+                                                                            </form>
+                                                                        </div>
+                                                                    @endif
                                                                 </div>
                                                             </div>
                                                         @endforeach
@@ -805,10 +633,12 @@
                         class="py-12 text-center text-slate-400 bg-white rounded-3xl border border-dashed border-slate-200 p-8 space-y-3">
                         <div class="text-4xl">📅</div>
                         <p class="text-sm font-bold text-slate-600">Aucun cours programmé pour cette classe cette semaine.</p>
-                        <a href="{{ route('schedules.create', ['class_id' => $selectedClass->id]) }}"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-950 text-white rounded-xl text-xs font-black shadow-xs hover:bg-purple-900 transition">
-                            ➕ Programmer un premier cours
-                        </a>
+                        @if (!$isRestrictedTeacher)
+                            <a href="{{ route('classes.show', $selectedClass) }}"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-950 text-white rounded-xl text-xs font-black shadow-xs hover:bg-purple-900 transition">
+                                🏫 Ouvrir la fiche classe pour programmer
+                            </a>
+                        @endif
                     </div>
                 @endif
 
@@ -831,7 +661,8 @@
                         @foreach ($teachers as $teacher)
                             @php
                                 $teacherSlots = $teacher->schedules;
-                                $teacherTimeSlots = \App\Models\Schedule::extractTimeSlots($teacherSlots);
+                                $isSecondaryTeacher = $teacher->cycle && ($teacher->cycle->isCollege() || $teacher->cycle->isLycee());
+                                $teacherTimeSlots = \App\Models\Schedule::extractTimeSlots($teacherSlots, false, $isSecondaryTeacher);
                                 $hasSlots = $teacherTimeSlots->isNotEmpty();
                             @endphp
 
@@ -953,7 +784,8 @@
             @elseif ($viewType === 'teacher' && $selectedTeacher)
                 @php
                     $teacherSlots = $selectedTeacher->schedules;
-                    $teacherTimeSlots = \App\Models\Schedule::extractTimeSlots($teacherSlots);
+                    $isSecondaryTeacher = $selectedTeacher->cycle && ($selectedTeacher->cycle->isCollege() || $selectedTeacher->cycle->isLycee());
+                    $teacherTimeSlots = \App\Models\Schedule::extractTimeSlots($teacherSlots, false, $isSecondaryTeacher);
                 @endphp
 
                 <div
@@ -975,10 +807,12 @@
                             class="text-xs font-extrabold text-slate-600 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100">
                             {{ $teacherSlots->count() }} créneau(x)
                         </span>
-                        <a href="{{ route('schedules.index', ['view_type' => 'teacher']) }}"
-                            class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition no-print">
-                            ← Tous les enseignants
-                        </a>
+                        @if (!$isRestrictedTeacher)
+                            <a href="{{ route('schedules.index', ['view_type' => 'teacher']) }}"
+                                class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition no-print">
+                                ← Tous les enseignants
+                            </a>
+                        @endif
                     </div>
                 </div>
 
@@ -1053,38 +887,51 @@
                                                                     🏫 {{ $slot->schoolClass?->name }}
                                                                 </div>
 
-                                                                <div
-                                                                    class="flex items-center justify-between pt-1 border-t border-indigo-100/60 no-print opacity-0 group-hover:opacity-100 transition">
-                                                                    <a href="{{ route('schedules.show', $slot) }}"
-                                                                        class="text-slate-400 hover:text-purple-900 text-[10px] font-bold"
-                                                                        title="Détails">
-                                                                        👁️
-                                                                    </a>
-                                                                    <div class="flex items-center gap-1">
-                                                                        <button type="button"
-                                                                            @click="openDuplicateModal({{ $slot->id }}, '{{ addslashes($slot->subject->name) }}', '{{ $slot->day_of_week }}', '{{ substr($slot->start_time, 0, 5) }}', '{{ substr($slot->end_time, 0, 5) }}')"
-                                                                            class="text-[10px] p-0.5 text-purple-600 hover:bg-purple-100 rounded"
-                                                                            title="Dupliquer">
-                                                                            📋
-                                                                        </button>
-                                                                        <a href="{{ route('schedules.edit', $slot) }}"
-                                                                            class="text-[10px] p-0.5 text-amber-600 hover:bg-amber-100 rounded"
-                                                                            title="Modifier">
-                                                                            ✏️
+                                                                @if ($isRestrictedTeacher)
+                                                                    <div class="flex items-center gap-1 pt-1.5 border-t border-indigo-100/60 no-print">
+                                                                        <a href="{{ route('attendances.create', ['class_id' => $slot->class_id, 'subject_id' => $slot->subject_id]) }}"
+                                                                            class="flex-1 text-center text-[10px] font-black py-1 px-1.5 rounded-lg bg-purple-900 text-amber-300 hover:bg-purple-800 transition">
+                                                                            📋 Appel
                                                                         </a>
-                                                                        <form method="POST"
-                                                                            action="{{ route('schedules.destroy', $slot) }}"
-                                                                            class="inline"
-                                                                            data-confirm="Supprimer ce créneau ?">
-                                                                            @csrf @method('DELETE')
-                                                                            <button type="submit"
-                                                                                class="text-[10px] p-0.5 text-rose-600 hover:bg-rose-100 rounded"
-                                                                                title="Supprimer">
-                                                                                🗑️
-                                                                            </button>
-                                                                        </form>
+                                                                        <a href="{{ route('evaluations.index', ['class_id' => $slot->class_id, 'subject_id' => $slot->subject_id]) }}"
+                                                                            class="flex-1 text-center text-[10px] font-black py-1 px-1.5 rounded-lg bg-amber-100 text-amber-950 hover:bg-amber-200 border border-amber-300 transition">
+                                                                            📝 Notes
+                                                                        </a>
                                                                     </div>
-                                                                </div>
+                                                                @else
+                                                                    <div
+                                                                        class="flex items-center justify-between pt-1 border-t border-indigo-100/60 no-print opacity-0 group-hover:opacity-100 transition">
+                                                                        <a href="{{ route('schedules.show', $slot) }}"
+                                                                            class="text-slate-400 hover:text-purple-900 text-[10px] font-bold"
+                                                                            title="Détails">
+                                                                            👁️
+                                                                        </a>
+                                                                        <div class="flex items-center gap-1">
+                                                                            <button type="button"
+                                                                                @click="openDuplicateModal({{ $slot->id }}, '{{ addslashes($slot->subject->name) }}', '{{ $slot->day_of_week }}', '{{ substr($slot->start_time, 0, 5) }}', '{{ substr($slot->end_time, 0, 5) }}')"
+                                                                                class="text-[10px] p-0.5 text-purple-600 hover:bg-purple-100 rounded"
+                                                                                title="Dupliquer">
+                                                                                📋
+                                                                            </button>
+                                                                            <a href="{{ route('schedules.edit', $slot) }}"
+                                                                                class="text-[10px] p-0.5 text-amber-600 hover:bg-amber-100 rounded"
+                                                                                title="Modifier">
+                                                                                ✏️
+                                                                            </a>
+                                                                            <form method="POST"
+                                                                                action="{{ route('schedules.destroy', $slot) }}"
+                                                                                class="inline"
+                                                                                data-confirm="Supprimer ce créneau ?">
+                                                                                @csrf @method('DELETE')
+                                                                                <button type="submit"
+                                                                                    class="text-[10px] p-0.5 text-rose-600 hover:bg-rose-100 rounded"
+                                                                                    title="Supprimer">
+                                                                                    🗑️
+                                                                                </button>
+                                                                            </form>
+                                                                        </div>
+                                                                    </div>
+                                                                @endif
                                                             </div>
                                                         @endforeach
                                                     </div>
@@ -1113,6 +960,7 @@
         </div>
 
         {{-- ── MODAL DUPLICATION ─────────────────────────────────────────── --}}
+        @if (!$isRestrictedTeacher)
         <div x-show="duplicateModal" x-cloak style="display: none;"
             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
             <div @click.away="duplicateModal = false"
@@ -1169,6 +1017,7 @@
                 </form>
             </div>
         </div>
+        @endif
 
     </div>
 

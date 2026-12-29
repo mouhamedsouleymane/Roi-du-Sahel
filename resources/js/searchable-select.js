@@ -21,6 +21,12 @@ export function enhanceSelect(select) {
     if (!select || select.dataset.searchableEnhanced === 'true') return;
     if (select.dataset.native !== undefined || select.classList.contains('no-search') || select.multiple) return;
 
+    // Ne pas transformer les simples filtres GET de tableaux de bord / barres de recherche
+    const form = select.closest('form');
+    if (form && (form.method.toUpperCase() === 'GET' || form.getAttribute('method')?.toUpperCase() === 'GET')) {
+        return;
+    }
+
     select.dataset.searchableEnhanced = 'true';
 
     // Rendre le select natif invisible mais focusable pour la validation HTML5
@@ -52,7 +58,7 @@ export function enhanceSelect(select) {
     trigger.appendChild(chevronSvg);
     wrapper.appendChild(trigger);
 
-    // Panneau Déroulant (Dropdown Menu)
+    // Panneau Déroulant (Dropdown Menu) — toujours ouvert vers le bas
     const dropdown = document.createElement('div');
     dropdown.className = 'custom-select-dropdown hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-2.5 text-sm transition-all duration-150';
     dropdown.style.minWidth = '220px';
@@ -91,6 +97,7 @@ export function enhanceSelect(select) {
             index: idx,
             value: opt.value,
             text: opt.textContent.trim(),
+            group: opt.parentElement && opt.parentElement.tagName === 'OPTGROUP' ? (opt.parentElement.label || '') : '',
             selected: opt.selected,
             disabled: opt.disabled,
         }));
@@ -131,7 +138,8 @@ export function enhanceSelect(select) {
 
         const filtered = optionsData.filter(item => {
             if (!normalizedQuery) return true;
-            return removeAccents(item.text).includes(normalizedQuery);
+            return removeAccents(item.text).includes(normalizedQuery)
+                || (item.group && removeAccents(item.group).includes(normalizedQuery));
         });
 
         if (filtered.length === 0) {
@@ -142,7 +150,18 @@ export function enhanceSelect(select) {
             return;
         }
 
+        let lastGroup = null;
         filtered.forEach(item => {
+            if (item.group && item.group !== lastGroup) {
+                const groupHeader = document.createElement('div');
+                groupHeader.className = 'px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-purple-800 bg-purple-50/60 rounded-md mt-1 first:mt-0 select-none';
+                groupHeader.textContent = item.group;
+                optionsList.appendChild(groupHeader);
+                lastGroup = item.group;
+            } else if (!item.group) {
+                lastGroup = null;
+            }
+
             const optBtn = document.createElement('button');
             optBtn.type = 'button';
             optBtn.dataset.value = item.value;
@@ -307,14 +326,14 @@ export function enhanceSelect(select) {
  * Initialise tous les sélecteurs déroulants de la page ou d'un conteneur
  */
 export function initSearchableSelects(root = document) {
-    // Cibler tous les formulaires de création et modification ainsi que les classes spécifiques
-    const forms = root.querySelectorAll('form');
+    // Cibler les formulaires POST/PUT/PATCH (création & modification de données)
+    const forms = root.querySelectorAll('form:not([method="GET"]):not([method="get"])');
     forms.forEach(form => {
         const selects = form.querySelectorAll('select:not([data-native]):not(.no-search):not([multiple])');
         selects.forEach(select => enhanceSelect(select));
     });
 
-    // Sélecteurs explicites avec classe ou attribut
+    // Sélecteurs explicitement déclarés avec classe ou attribut searchable
     const explicitSelects = root.querySelectorAll('select.searchable, select.searchable-select, select[data-searchable]');
     explicitSelects.forEach(select => enhanceSelect(select));
 }

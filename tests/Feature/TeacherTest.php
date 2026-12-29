@@ -28,7 +28,7 @@ class TeacherTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Prof Ali');
-        $response->assertSee('ENS-2025-0001');
+        $response->assertSee('Mathématiques');
     }
 
     public function test_teacher_can_be_created(): void

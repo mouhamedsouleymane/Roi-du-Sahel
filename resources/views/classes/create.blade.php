@@ -9,34 +9,52 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="w-full sm:px-6 lg:px-8 max-w-4xl mx-auto animate-fade-in-up" x-data="{
+        <div class="w-full sm:px-6 lg:px-8 animate-fade-in-up" x-data="{
             levels: @js(
-    $levels->map(
-        fn($l) => [
-            'id' => $l->id,
-            'name' => $l->name,
-            'code' => $l->code,
-            'cycle_id' => $l->cycle_id,
-            'cycle_name' => $l->cycle?->name ?? 'Général',
-        ],
-    ),
-),
+                $levels->map(
+                    fn ($l) => [
+                        'id' => $l->id,
+                        'name' => $l->name,
+                        'code' => $l->code,
+                        'cycle_id' => $l->cycle_id,
+                        'cycle_name' => $l->cycle?->name ?? 'Général',
+                        'is_maternelle' => (bool) $l->cycle?->isMaternelle(),
+                        'is_primaire' => (bool) $l->cycle?->isPrimaire(),
+                        'is_college' => (bool) $l->cycle?->isCollege(),
+                        'is_lycee' => (bool) $l->cycle?->isLycee(),
+                    ],
+                )->values()
+            ),
             teachers: @js($teachers),
+            existingClassesByLevel: @js($existingClassesByLevel),
             selectedLevelId: '{{ old('level_id', $selectedLevelId ?? '') }}',
             section: 'A',
-            name: '{{ old('name', '') }}',
+            name: @js(old('name', '')),
             selectedTeacherId: '{{ old('main_teacher_id', '') }}',
-        
+
             init() {
-                if (this.selectedLevelId) {
+                if (this.selectedLevelId && !this.name) {
                     this.onLevelChange();
                 }
             },
-        
+
             get currentLevel() {
-                return this.levels.find(l => l.id == this.selectedLevelId) || null;
+                return this.levels.find(l => String(l.id) === String(this.selectedLevelId)) || null;
             },
-        
+
+            get existingClasses() {
+                if (!this.currentLevel) return [];
+                return this.existingClassesByLevel[this.currentLevel.id] || [];
+            },
+
+            get isLycee() {
+                return Boolean(this.currentLevel && this.currentLevel.is_lycee);
+            },
+
+            get availableSections() {
+                return this.isLycee ? ['1', '2', '3', 'A', 'B'] : ['A', 'B', 'C', 'D'];
+            },
+
             getLevelPrefix() {
                 if (!this.currentLevel) return '';
                 const code = (this.currentLevel.code || '').toUpperCase().trim();
@@ -65,49 +83,60 @@
                 };
                 return map[code] || this.currentLevel.name;
             },
-        
-            get isLycee() {
-                return this.currentLevel && this.currentLevel.cycle_id === 4;
+
+            buildNameForSection(sec) {
+                const prefix = this.getLevelPrefix();
+                if (!prefix) return '';
+                const separator = this.isLycee && /^\d+$/.test(sec) ? '' : ' ';
+                return prefix + separator + sec;
             },
-        
+
             onLevelChange() {
-                if (this.currentLevel) {
-                    if (this.isLycee && !['1', '2', '3'].includes(this.section)) {
-                        this.section = '1';
-                    } else if (!this.isLycee && ['1', '2', '3'].includes(this.section)) {
-                        this.section = 'A';
+                if (!this.currentLevel) return;
+                const existingLower = this.existingClasses.map(c => c.toLowerCase());
+                const firstFree = this.availableSections.find(sec => !existingLower.includes(this.buildNameForSection(sec).toLowerCase()));
+                this.section = firstFree || this.availableSections[0];
+                this.name = this.buildNameForSection(this.section);
+
+                // Réinitialiser l'enseignant s'il ne correspond plus au cycle choisi
+                if (this.selectedTeacherId) {
+                    const stillValid = this.filteredTeachers.some(t => String(t.id) === String(this.selectedTeacherId) && !t.occupied_class_name);
+                    if (!stillValid) {
+                        this.selectedTeacherId = '';
                     }
-                    this.updateFullName();
                 }
             },
-        
-            updateFullName() {
-                const prefix = this.getLevelPrefix();
-                if (!prefix) return;
-                const separator = this.isLycee && /^\d+$/.test(this.section) ? '' : ' ';
-                this.name = prefix + separator + this.section;
-            },
-        
+
             setSection(sec) {
                 this.section = sec;
-                this.updateFullName();
+                this.name = this.buildNameForSection(sec);
             },
-        
+
             get filteredTeachers() {
                 if (!this.currentLevel) {
                     return this.teachers;
                 }
-                const cycleId = this.currentLevel.cycle_id;
                 return this.teachers.filter(t => {
-                    if (!t.cycle_id) return true;
-                    // Maternelle (1)
-                    if (cycleId === 1) return t.cycle_id === 1;
-                    // Primaire (2)
-                    if (cycleId === 2) return t.cycle_id === 2;
-                    // Collège (3) ou Lycée (4)
-                    if (cycleId === 3 || cycleId === 4) return t.cycle_id === 3 || t.cycle_id === 4;
+                    if (this.currentLevel.is_maternelle) return t.is_maternelle;
+                    if (this.currentLevel.is_primaire) return t.is_primaire;
+                    if (this.currentLevel.is_college || this.currentLevel.is_lycee) {
+                        return t.is_secondary || (!t.is_maternelle && !t.is_primaire);
+                    }
                     return true;
                 });
+            },
+
+            teacherLabel(t) {
+                const spec = (t.speciality || '').trim();
+                const cyc = (t.cycle_name || '').trim();
+                const detail = spec && cyc && spec.toLowerCase() !== cyc.toLowerCase()
+                    ? `${spec} — ${cyc}`
+                    : (cyc || spec || 'Enseignant');
+                let label = `${t.name} (${detail})`;
+                if (t.occupied_class_name) {
+                    label += ` · Déjà titulaire de ${t.occupied_class_name}`;
+                }
+                return label;
             }
         }">
             <div class="bg-white shadow-xl rounded-3xl p-8 border border-slate-200/80">
@@ -116,17 +145,13 @@
 
                     <div>
                         <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                            Année Scolaire
+                            Année Scolaire Active
                         </label>
-                        <select name="academic_year_id" required
-                            class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                            @foreach ($academicYears as $year)
-                                <option value="{{ $year->id }}"
-                                    {{ old('academic_year_id', $selectedYearId ?? $activeYear?->id) == $year->id ? 'selected' : '' }}>
-                                    {{ $year->name }}{{ $year->is_active ? ' ✅ (Active)' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
+                        <input type="hidden" name="academic_year_id" value="{{ $activeYear?->id }}">
+                        <div class="w-full px-4 py-2.5 text-sm font-black bg-purple-50 text-purple-900 border border-purple-200 rounded-xl flex items-center justify-between">
+                            <span>📅 {{ $activeYear?->name ?? 'Aucune année active' }}</span>
+                            <span class="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">✅ Active</span>
+                        </div>
                         @error('academic_year_id')
                             <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span>
                         @enderror
@@ -139,29 +164,39 @@
                         <select name="level_id" required x-model="selectedLevelId" @change="onLevelChange()"
                             class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                             <option value="">-- Choisir un niveau --</option>
-                            @foreach ($levels as $level)
-                                <option value="{{ $level->id }}">
-                                    {{ $level->cycle->name }} — {{ $level->name }}
-                                </option>
+                            @foreach ($levelsByCycle as $cycleName => $cycleLevels)
+                                <optgroup label="{{ $cycleName }}">
+                                    @foreach ($cycleLevels as $level)
+                                        <option value="{{ $level->id }}" {{ old('level_id', $selectedLevelId) == $level->id ? 'selected' : '' }}>
+                                            {{ $level->name }}
+                                        </option>
+                                    @endforeach
+                                </optgroup>
                             @endforeach
                         </select>
                         @error('level_id')
                             <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span>
                         @enderror
+
+                        <div x-show="existingClasses.length > 0" style="display:none"
+                            class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-500">
+                            <span>Classes déjà créées ({{ $activeYear?->name }}) :</span>
+                            <template x-for="clsName in existingClasses" :key="clsName">
+                                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-extrabold" x-text="clsName"></span>
+                            </template>
+                        </div>
                     </div>
 
                     <div>
-                        <div class="flex justify-between items-center mb-2">
+                        <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                                 Nom de la Classe <span class="text-rose-500">*</span>
                             </label>
-                            <div class="flex items-center gap-1.5" x-show="selectedLevelId">
+                            <div class="flex items-center gap-1.5" x-show="selectedLevelId" style="display:none">
                                 <span class="text-[11px] font-bold text-slate-400">Sections rapides :</span>
-                                <template x-for="s in (isLycee ? ['1', '2', '3', 'A', 'B'] : ['A', 'B', 'C', 'D'])"
-                                    :key="s">
+                                <template x-for="s in availableSections" :key="s">
                                     <button type="button" @click="setSection(s)"
-                                        :class="section === s ? 'bg-purple-900 text-amber-300 ring-2 ring-purple-600' :
-                                            'bg-purple-100 hover:bg-purple-200 text-purple-900'"
+                                        :class="section === s ? 'bg-purple-900 text-amber-300 ring-2 ring-purple-600' : 'bg-purple-100 hover:bg-purple-200 text-purple-900'"
                                         class="px-2.5 py-0.5 text-[11px] font-black rounded-lg transition">
                                         <span x-text="s"></span>
                                     </button>
@@ -169,29 +204,8 @@
                             </div>
                         </div>
 
-                        {{-- Champ avec Préfixe Dynamique Intégré --}}
-                        <div class="flex items-center">
-                            <span
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-l-xl border border-r-0 border-purple-300 bg-purple-50 text-xs font-black text-purple-950 select-none shrink-0"
-                                x-show="selectedLevelId">
-                                <span>🏷️</span>
-                                <span x-text="getLevelPrefix()"></span>
-                            </span>
-                            <input type="text" name="name" required placeholder="ex: 6ème A" x-model="name"
-                                :class="selectedLevelId ? 'rounded-r-xl rounded-l-none' : 'rounded-xl'"
-                                class="w-full text-sm font-bold border-purple-300 shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                        </div>
-
-                        <div class="flex items-center justify-between mt-1.5" x-show="selectedLevelId && name">
-                            <p class="text-[11px] text-slate-400 font-semibold">
-                                Préfixe dynamique calculé en direct selon le niveau sélectionné.
-                            </p>
-                            <div
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold">
-                                <span>Aperçu :</span>
-                                <strong class="font-black text-purple-950" x-text="name"></strong>
-                            </div>
-                        </div>
+                        <input type="text" name="name" required placeholder="ex: 6ème A" x-model="name"
+                            class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                         @error('name')
                             <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span>
                         @enderror
@@ -199,9 +213,9 @@
 
                     <div>
                         <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
-                            Capacité d'élèves (max)
+                            Capacité d'élèves (max) <span class="text-rose-500">*</span>
                         </label>
-                        <input type="number" name="capacity" min="1" max="100"
+                        <input type="number" name="capacity" min="1" max="100" required
                             value="{{ old('capacity', 40) }}"
                             class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                         @error('capacity')
@@ -214,23 +228,26 @@
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                                 Enseignant Principal / Titulaire (Optionnel)
                             </label>
-                            <span class="text-[11px] font-bold text-slate-400" x-show="currentLevel">
-                                Filtré pour : <strong class="text-purple-900"
-                                    x-text="currentLevel ? currentLevel.cycle_name : ''"></strong>
+                            <span class="text-[11px] font-bold text-slate-400" x-show="currentLevel" style="display:none">
+                                Filtré pour : <strong class="text-purple-900" x-text="currentLevel ? currentLevel.cycle_name : ''"></strong>
                             </span>
                         </div>
                         <select name="main_teacher_id" x-model="selectedTeacherId"
                             class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
                             <option value="">-- Aucun --</option>
                             <template x-for="teacher in filteredTeachers" :key="teacher.id">
-                                <option :value="teacher.id" :selected="selectedTeacherId == teacher.id">
-                                    <span
-                                        x-text="teacher.name + ' (' + teacher.speciality + ' - ' + teacher.cycle_name + ')'"></span>
-                                </option>
+                                <option :value="teacher.id"
+                                        :disabled="Boolean(teacher.occupied_class_name)"
+                                        :selected="String(selectedTeacherId) === String(teacher.id)"
+                                        x-text="teacherLabel(teacher)"></option>
                             </template>
                         </select>
-                        <p class="text-[11px] text-slate-400 font-semibold mt-1">La liste s'ajuste dynamiquement selon
-                            le cycle du niveau sélectionné.</p>
+                        @error('main_teacher_id')
+                            <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span>
+                        @enderror
+                        <p class="text-[11px] text-slate-400 font-semibold mt-1">
+                            La liste s'ajuste automatiquement selon le cycle sélectionné. Les titulaires Maternelle/Primaire déjà affectés sont verrouillés.
+                        </p>
                     </div>
 
                     <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">

@@ -23,21 +23,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-8 animate-fade-in-up">
 
-            {{-- Notifications --}}
-            @if (session('status'))
-                <div
-                    class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
-            @if (session('error'))
-                <div
-                    class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>⚠️</span>
-                    <span>{{ session('error') }}</span>
-                </div>
-            @endif
 
             {{-- 4 Cartes KPIs Globales --}}
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -129,11 +114,6 @@
                     <!-- Boutons Actions -->
                     <div
                         class="sm:col-span-2 lg:col-span-5 flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                        <button type="submit"
-                            class="px-6 py-2.5 bg-purple-900 hover:bg-purple-800 text-amber-300 text-xs font-black uppercase tracking-wider rounded-2xl shadow-md transition flex items-center gap-1.5">
-                            <span>🔍</span>
-                            <span>Filtrer les Enseignants</span>
-                        </button>
                         @if ($search || $cycleId || $employmentType || $status)
                             <a href="{{ route('teachers.index') }}"
                                 class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-2xl transition">
@@ -313,7 +293,6 @@
                                                     <div>
                                                         <div class="font-black text-slate-900 text-sm flex items-center gap-2">
                                                             <span>{{ $teacher->user->name }}</span>
-                                                            <span class="text-[10px] font-mono font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">{{ $teacher->matricule }}</span>
                                                         </div>
                                                         <div
                                                             class="text-[10px] text-slate-400 font-semibold flex items-center gap-2 mt-0.5">
@@ -327,7 +306,7 @@
                                                 </div>
                                             </td>
 
-                                            <!-- Spécialité / Diplôme / Niveaux -->
+                                            <!-- Spécialité / Diplôme -->
                                             <td class="py-3.5 px-4">
                                                 <div class="font-black text-slate-800 text-xs flex items-center gap-1">
                                                     <span>🎓</span>
@@ -336,15 +315,6 @@
                                                 @if ($teacher->qualification)
                                                     <div class="text-[10px] text-slate-400 font-semibold mt-0.5">
                                                         {{ $teacher->qualification }}
-                                                    </div>
-                                                @endif
-                                                @if($teacher->levels->isNotEmpty())
-                                                    <div class="flex flex-wrap gap-1 mt-1.5">
-                                                        @foreach($teacher->levels as $lvl)
-                                                            <span class="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[9px] font-bold">
-                                                                {{ $lvl->name }}
-                                                            </span>
-                                                        @endforeach
                                                     </div>
                                                 @endif
                                             </td>

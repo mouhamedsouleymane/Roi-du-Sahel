@@ -92,15 +92,19 @@ class PreEnrollmentController extends Controller
      */
     public function index(Request $request): View
     {
+        $activeYear = AcademicYear::getActive();
         $search = $request->query('search');
         $status = $request->query('status');
 
-        $totalPreEnrollments = PreEnrollment::count();
-        $pendingCount = PreEnrollment::where('status', 'EN_ATTENTE')->count();
-        $validatedCount = PreEnrollment::where('status', 'VALIDEE')->count();
-        $rejectedCount = PreEnrollment::where('status', 'REJETEE')->count();
+        $baseQuery = PreEnrollment::when($activeYear, fn ($q) => $q->where('academic_year_id', $activeYear->id));
+
+        $totalPreEnrollments = (clone $baseQuery)->count();
+        $pendingCount = (clone $baseQuery)->where('status', 'EN_ATTENTE')->count();
+        $validatedCount = (clone $baseQuery)->where('status', 'VALIDEE')->count();
+        $rejectedCount = (clone $baseQuery)->where('status', 'REJETEE')->count();
 
         $preEnrollments = PreEnrollment::with(['academicYear', 'convertedEnrollment.schoolClass'])
+            ->when($activeYear, fn ($q) => $q->where('academic_year_id', $activeYear->id))
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($sq) use ($search) {
                     $sq->where('student_first_name', 'LIKE', "%{$search}%")

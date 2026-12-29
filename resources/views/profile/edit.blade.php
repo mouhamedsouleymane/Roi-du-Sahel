@@ -16,7 +16,7 @@
     </x-slot>
 
     <div class="py-8 bg-slate-50 min-h-screen">
-        <div class="w-full sm:px-6 lg:px-8 space-y-6 max-w-5xl">
+        <div class="w-full sm:px-6 lg:px-8 space-y-6">
             <!-- Informations du profil -->
             <div class="p-6 sm:p-8 bg-white shadow-md rounded-2xl border border-slate-200/80">
                 <div class="w-full">

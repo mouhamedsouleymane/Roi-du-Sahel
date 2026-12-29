@@ -81,10 +81,11 @@
                         <div>
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">Type *</label>
                             <select name="type" required class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                                <option value="DEVOIR" {{ old('type', $evaluation->type) == 'DEVOIR' ? 'selected' : '' }}>Devoir Surveillé (DS)</option>
-                                <option value="COMPOSITION" {{ old('type', $evaluation->type) == 'COMPOSITION' ? 'selected' : '' }}>Composition</option>
-                                <option value="EXAMEN" {{ old('type', $evaluation->type) == 'EXAMEN' ? 'selected' : '' }}>Examen</option>
-                                <option value="INTERROGATION" {{ old('type', $evaluation->type) == 'INTERROGATION' ? 'selected' : '' }}>Interrogation Orale</option>
+                                @foreach (($evaluationTypes ?? \App\Models\EvaluationType::activeCached()) as $et)
+                                    <option value="{{ $et->code }}" {{ old('type', $evaluation->type) == $et->code ? 'selected' : '' }}>
+                                        {{ $et->label }} ({{ $et->short_label }} · {{ $et->bucket }})
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                         <div>

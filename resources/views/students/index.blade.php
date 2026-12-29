@@ -40,13 +40,6 @@
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-8">
 
             <!-- Flash Status Message -->
-            @if (session('status'))
-                <div
-                    class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-xs">
-                    <span class="text-lg">✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             <!-- 4 Cartes Statistiques Globales -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -248,18 +241,12 @@
                                                     <div
                                                         class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 hover:border-purple-300 hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
                                                         <div class="space-y-3">
-                                                            <!-- Haut de Carte : Nom & Salle -->
+                                                            <!-- Haut de Carte : Nom -->
                                                             <div class="flex items-start justify-between">
                                                                 <h4
                                                                     class="text-base font-black text-slate-900 group-hover:text-purple-900 transition">
                                                                     {{ $class->name }}
                                                                 </h4>
-                                                                @if ($class->room_number)
-                                                                    <span
-                                                                        class="text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-0.5 rounded-lg border border-slate-100">
-                                                                        🚪 {{ $class->room_number }}
-                                                                    </span>
-                                                                @endif
                                                             </div>
 
                                                             <!-- Stat Effectif de la classe -->
@@ -351,11 +338,6 @@
                                         class="text-[11px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-purple-800 text-purple-200">
                                         {{ $selectedClass->level->cycle->name }} • {{ $selectedClass->level->name }}
                                     </span>
-                                    @if ($selectedClass->room_number)
-                                        <span class="text-[11px] font-bold text-amber-300">
-                                            🚪 Salle {{ $selectedClass->room_number }}
-                                        </span>
-                                    @endif
                                 </div>
                                 <h3 class="text-3xl font-black text-amber-300">
                                     Classe : {{ $selectedClass->name }}
@@ -495,7 +477,7 @@
                                                         class="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 mt-0.5">
                                                         <span>📞 {{ $primaryGuardian->phone_primary }}</span>
                                                         @if ($primaryGuardian->phone_primary)
-                                                            <a href="{{ route('messages.index', ['guardian_id' => $primaryGuardian->id]) }}"
+                                                            <a href="{{ route('messages.index', ['conversation' => 'guardian_' . $primaryGuardian->id]) }}"
                                                                 title="Messagerie Interne"
                                                                 class="text-purple-700 hover:text-purple-900 text-xs">
                                                                 💬
@@ -543,6 +525,7 @@
                                                     <a href="{{ route('students.edit', $student) }}"
                                                         class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 font-black text-xs rounded-xl transition flex items-center gap-1">
                                                         <span>✏️</span>
+                                                        <span>Modifier</span>
                                                     </a>
                                                 </div>
                                             </td>

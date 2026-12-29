@@ -20,7 +20,7 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="w-full px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto space-y-6 animate-fade-in-up">
+        <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             {{-- Règle pédagogique --}}
             <div class="p-4 bg-purple-50 border border-purple-200/80 rounded-2xl flex items-start gap-3 text-xs text-purple-950 shadow-xs">

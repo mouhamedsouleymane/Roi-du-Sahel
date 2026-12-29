@@ -13,6 +13,7 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
+
             <div class="bg-white shadow-xl rounded-3xl p-8 border border-slate-200/80">
                 <form method="POST" action="{{ route('cycles.update', $cycle) }}" class="space-y-6">
                     @csrf
@@ -49,7 +50,7 @@
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
                                 Heure de début
                             </label>
-                            <input type="time" name="start_time" value="{{ old('start_time', $cycle->start_time) }}"
+                            <input type="time" name="start_time" value="{{ old('start_time', $cycle->start_time ? substr($cycle->start_time, 0, 5) : '') }}"
                                    class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             @error('start_time') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>
@@ -57,7 +58,7 @@
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
                                 Heure de fin
                             </label>
-                            <input type="time" name="end_time" value="{{ old('end_time', $cycle->end_time) }}"
+                            <input type="time" name="end_time" value="{{ old('end_time', $cycle->end_time ? substr($cycle->end_time, 0, 5) : '') }}"
                                    class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
                             @error('end_time') <span class="text-xs text-red-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>

@@ -20,26 +20,111 @@ class SchoolClassController extends Controller
     public function index(Request $request): View
     {
         $activeYear = AcademicYear::getActive();
-        $selectedYearId = $request->query('academic_year_id', $activeYear?->id);
+        $selectedYearId = $activeYear?->id ?? 0;
 
-        $academicYears = AcademicYear::orderBy('name', 'desc')->get();
         $levels = Level::with('cycle')->orderBy('order_index')->get();
         $teachers = User::whereHas('roles', fn ($q) => $q->whereIn('name', ['Enseignant', 'Super Admin', 'Directeur', 'Censeur']))->get();
 
         $classes = SchoolClass::with(['level.cycle', 'academicYear', 'mainTeacher'])
             ->withCount([
-                'enrollments' => fn ($q) => $q->whereIn('status', ['EN_ATTENTE', 'VALIDE']),
-                'enrollments as boys_count' => fn ($q) => $q->whereIn('status', ['EN_ATTENTE', 'VALIDE'])
+                'enrollments' => fn ($q) => $q->where('academic_year_id', $selectedYearId)
+                    ->whereIn('status', ['EN_ATTENTE', 'VALIDE']),
+                'enrollments as boys_count' => fn ($q) => $q->where('academic_year_id', $selectedYearId)
+                    ->whereIn('status', ['EN_ATTENTE', 'VALIDE'])
                     ->whereHas('student', fn ($sq) => $sq->where('gender', 'M')),
-                'enrollments as girls_count' => fn ($q) => $q->whereIn('status', ['EN_ATTENTE', 'VALIDE'])
+                'enrollments as girls_count' => fn ($q) => $q->where('academic_year_id', $selectedYearId)
+                    ->whereIn('status', ['EN_ATTENTE', 'VALIDE'])
                     ->whereHas('student', fn ($sq) => $sq->where('gender', 'F')),
                 'enrollments as all_enrollments_count',
             ])
-            ->when($selectedYearId, fn ($q) => $q->where('academic_year_id', $selectedYearId))
+            ->where('academic_year_id', $selectedYearId)
             ->get()
+            ->sortBy(fn (SchoolClass $c) => [
+                $c->level?->cycle?->pedagogicalOrder() ?? 99,
+                $c->level?->order_index ?? 999,
+                $c->name,
+            ])
+            ->values()
             ->groupBy('level.cycle.name');
 
-        return view('classes.index', compact('classes', 'academicYears', 'levels', 'teachers', 'selectedYearId'));
+        return view('classes.index', compact('classes', 'activeYear', 'levels', 'teachers', 'selectedYearId'));
+    }
+
+    /**
+     * Build shared form data (levels grouped by cycle, teachers with cycle & titulaire status, existing classes)
+     * for class creation and editing.
+     *
+     * @return array{
+     *     levels: \Illuminate\Support\Collection<int, Level>,
+     *     levelsByCycle: \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, Level>>,
+     *     teachers: \Illuminate\Support\Collection<int, array<string, mixed>>,
+     *     existingClassesByLevel: array<int, list<string>>
+     * }
+     */
+    private function buildFormData(?AcademicYear $activeYear, ?SchoolClass $editingClass = null): array
+    {
+        $activeYearId = $activeYear?->id ?? 0;
+
+        $levels = Level::with('cycle')
+            ->where(function ($q) use ($editingClass) {
+                $q->whereHas('cycle', fn ($cq) => $cq->where('is_active', true));
+                if ($editingClass) {
+                    $q->orWhere('id', $editingClass->level_id);
+                }
+            })
+            ->orderBy('order_index')
+            ->get()
+            ->sortBy(fn (Level $l) => [$l->cycle?->pedagogicalOrder() ?? 99, $l->order_index, $l->id])
+            ->values();
+
+        $levelsByCycle = $levels->groupBy(fn (Level $l) => $l->cycle?->name ?? 'Autre');
+
+        // Enseignants déjà titulaires d'une classe sur l'année active (hors classe en cours d'édition)
+        $occupiedByTeacher = SchoolClass::where('academic_year_id', $activeYearId)
+            ->whereNotNull('main_teacher_id')
+            ->when($editingClass, fn ($q) => $q->where('id', '!=', $editingClass->id))
+            ->pluck('name', 'main_teacher_id');
+
+        $teachers = User::where(function ($q) use ($editingClass) {
+            $q->whereHas('teacher', fn ($tq) => $tq->where('status', 'ACTIF'));
+            if ($editingClass && $editingClass->main_teacher_id) {
+                $q->orWhere('id', $editingClass->main_teacher_id);
+            }
+        })
+            ->with(['teacher.cycle', 'teacher.cycles'])
+            ->orderBy('name')
+            ->get()
+            ->map(function (User $u) use ($occupiedByTeacher): array {
+                $teacherProfile = $u->teacher;
+                $cycle = $teacherProfile?->cycle;
+                $isRestricted = (bool) $teacherProfile?->isRestrictedToOneClass();
+                $occupiedClass = $isRestricted ? $occupiedByTeacher->get($u->id) : null;
+
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'cycle_code' => strtoupper((string) ($cycle?->code ?? '')),
+                    'cycle_name' => $cycle?->name ?? 'Secondaire',
+                    'is_maternelle' => (bool) $cycle?->isMaternelle(),
+                    'is_primaire' => (bool) $cycle?->isPrimaire(),
+                    'is_secondary' => $cycle ? ($cycle->isCollege() || $cycle->isLycee()) : false,
+                    'is_polyvalent' => (bool) $teacherProfile?->is_polyvalent,
+                    'is_restricted_to_one_class' => $isRestricted,
+                    'occupied_class_name' => $occupiedClass,
+                    'speciality' => $teacherProfile?->speciality ?? 'Enseignant',
+                ];
+            })
+            ->values();
+
+        $existingClassesByLevel = SchoolClass::where('academic_year_id', $activeYearId)
+            ->when($editingClass, fn ($q) => $q->where('id', '!=', $editingClass->id))
+            ->orderBy('name')
+            ->get(['level_id', 'name'])
+            ->groupBy('level_id')
+            ->map(fn ($items) => $items->pluck('name')->values()->all())
+            ->all();
+
+        return compact('levels', 'levelsByCycle', 'teachers', 'existingClassesByLevel');
     }
 
     /**
@@ -48,26 +133,12 @@ class SchoolClassController extends Controller
     public function create(Request $request): View
     {
         $activeYear = AcademicYear::getActive();
-        $selectedYearId = $request->query('academic_year_id', $activeYear?->id);
+        $selectedYearId = $activeYear?->id;
         $selectedLevelId = $request->query('level_id');
-        $levels = Level::with('cycle')->orderBy('order_index')->get();
-        $academicYears = AcademicYear::orderBy('name', 'desc')->get();
 
-        $teachers = User::whereHas('roles', fn ($q) => $q->whereIn('name', ['Enseignant', 'Super Admin', 'Directeur', 'Censeur']))
-            ->with(['teacher.cycle', 'teacher.cycles'])
-            ->get()
-            ->map(function ($u) {
-                return [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'cycle_id' => $u->teacher?->cycle_id,
-                    'cycle_name' => $u->teacher?->cycle?->name ?? 'Secondaire',
-                    'is_polyvalent' => (bool) $u->teacher?->is_polyvalent,
-                    'speciality' => $u->teacher?->speciality ?? 'Enseignant',
-                ];
-            });
+        $formData = $this->buildFormData($activeYear);
 
-        return view('classes.create', compact('levels', 'teachers', 'academicYears', 'activeYear', 'selectedYearId', 'selectedLevelId'));
+        return view('classes.create', array_merge($formData, compact('activeYear', 'selectedYearId', 'selectedLevelId')));
     }
 
     /**
@@ -75,13 +146,20 @@ class SchoolClassController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $activeYear = AcademicYear::getActive();
+        if (! $activeYear) {
+            return redirect()->route('classes.index')->with('error', 'Aucune année scolaire active.');
+        }
+
+        $request->merge(['academic_year_id' => $activeYear->id]);
+
         $validated = $request->validate([
             'academic_year_id' => 'required|exists:academic_years,id',
             'level_id' => 'required|exists:levels,id',
             'name' => [
                 'required', 'string', 'max:125',
                 Rule::unique('classes')->where(fn ($q) => $q
-                    ->where('academic_year_id', $request->academic_year_id)
+                    ->where('academic_year_id', $activeYear->id)
                     ->where('level_id', $request->level_id)
                 ),
             ],
@@ -109,7 +187,7 @@ class SchoolClassController extends Controller
 
         SchoolClass::create($validated);
 
-        return redirect()->route('classes.index', ['academic_year_id' => $validated['academic_year_id']])
+        return redirect()->route('classes.index')
             ->with('status', 'La classe a été créée avec succès.');
     }
 
@@ -118,13 +196,23 @@ class SchoolClassController extends Controller
      */
     public function show(SchoolClass $schoolClass): View
     {
+        $activeYear = AcademicYear::getActive();
+        if ($activeYear && (int) $schoolClass->academic_year_id !== (int) $activeYear->id) {
+            abort(404);
+        }
+
         $schoolClass->load([
             'level.cycle',
             'academicYear',
             'mainTeacher',
-            'enrollments.student',
-            'assignments.teacher.user',
-            'assignments.subject',
+            'enrollments' => fn ($q) => $q->where('enrollments.academic_year_id', $schoolClass->academic_year_id)
+                ->join('students', 'enrollments.student_id', '=', 'students.id')
+                ->orderBy('students.last_name')
+                ->orderBy('students.first_name')
+                ->select('enrollments.*')
+                ->with('student'),
+            'assignments' => fn ($q) => $q->where('academic_year_id', $schoolClass->academic_year_id)
+                ->with(['teacher.user', 'subject']),
         ]);
 
         return view('classes.show', compact('schoolClass'));
@@ -135,10 +223,14 @@ class SchoolClassController extends Controller
      */
     public function edit(SchoolClass $schoolClass): View
     {
-        $levels = Level::with('cycle')->orderBy('order_index')->get();
-        $teachers = User::whereHas('roles', fn ($q) => $q->whereIn('name', ['Enseignant', 'Super Admin', 'Directeur', 'Censeur']))->get();
+        $activeYear = AcademicYear::getActive();
+        if ($activeYear && (int) $schoolClass->academic_year_id !== (int) $activeYear->id) {
+            abort(404);
+        }
 
-        return view('classes.edit', compact('schoolClass', 'levels', 'teachers'));
+        $formData = $this->buildFormData($activeYear, $schoolClass);
+
+        return view('classes.edit', array_merge($formData, compact('schoolClass', 'activeYear')));
     }
 
     /**
@@ -146,6 +238,11 @@ class SchoolClassController extends Controller
      */
     public function update(Request $request, SchoolClass $schoolClass): RedirectResponse
     {
+        $activeYear = AcademicYear::getActive();
+        if ($activeYear && (int) $schoolClass->academic_year_id !== (int) $activeYear->id) {
+            abort(404);
+        }
+
         $validated = $request->validate([
             'level_id' => 'required|exists:levels,id',
             'name' => [
@@ -180,7 +277,7 @@ class SchoolClassController extends Controller
 
         $schoolClass->update($validated);
 
-        return redirect()->route('classes.index', ['academic_year_id' => $schoolClass->academic_year_id])
+        return redirect()->route('classes.index')
             ->with('status', 'La classe a été mise à jour avec succès.');
     }
 
@@ -189,16 +286,19 @@ class SchoolClassController extends Controller
      */
     public function destroy(SchoolClass $schoolClass): RedirectResponse
     {
-        $yearId = $schoolClass->academic_year_id;
+        $activeYear = AcademicYear::getActive();
+        if ($activeYear && (int) $schoolClass->academic_year_id !== (int) $activeYear->id) {
+            abort(404);
+        }
 
         if ($schoolClass->enrollments()->exists()) {
-            return redirect()->route('classes.index', ['academic_year_id' => $yearId])
+            return redirect()->route('classes.index')
                 ->with('error', "Impossible de supprimer la classe {$schoolClass->name} : {$schoolClass->enrollments()->count()} inscription(s) y sont rattachées.");
         }
 
         $schoolClass->delete();
 
-        return redirect()->route('classes.index', ['academic_year_id' => $yearId])
+        return redirect()->route('classes.index')
             ->with('status', 'La classe a été supprimée.');
     }
 }

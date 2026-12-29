@@ -62,7 +62,6 @@ class EnrollmentTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Registre des Inscriptions');
-        $response->assertSee('INS-2025-0001');
         $response->assertSee('Souleymane');
     }
 

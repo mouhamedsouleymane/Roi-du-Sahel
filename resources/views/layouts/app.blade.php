@@ -15,8 +15,9 @@
     @include('layouts.partials.pwa')
 
     <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
+    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript><link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700,800&display=swap" rel="stylesheet" /></noscript>
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -66,8 +67,8 @@
     </div>
 
     <!-- Main Content Area: Offset by margin-left dynamically (md:ml-64 when expanded, md:ml-16 when collapsed mini-bar) -->
-    <div :class="sidebarCollapsed ? 'md:ml-16' : 'md:ml-64'"
-        class="transition-all duration-300 ease-in-out flex-1 flex flex-col min-w-0 min-h-screen">
+    <div :class="sidebarCollapsed ? 'md:ml-16!' : 'md:ml-64!'"
+        class="md:ml-64 transition-all duration-300 ease-in-out flex-1 flex flex-col min-w-0 min-h-screen">
 
         <!-- Top Sticky Navbar -->
         <header class="bg-yellow-500 border-b border-slate-200/80 sticky top-0 z-20 shadow-xs flex-shrink-0">
@@ -92,6 +93,27 @@
 
                 <!-- User Profile Top Dropdown & Brand Tag -->
                 <div class="flex items-center gap-3">
+                    @php
+                        $navAcademicYears = \App\Models\AcademicYear::orderByDesc('start_date')->get();
+                        $navCurrentYear = \App\Models\AcademicYear::getActive();
+                        $navRealActiveYear = \App\Models\AcademicYear::getRealActive();
+                        $navIsArchiveMode = \App\Models\AcademicYear::isViewingArchive();
+                    @endphp
+                    @if ($navAcademicYears->count() > 1)
+                        <form method="POST" action="{{ route('academic-years.switch-view') }}" class="flex items-center">
+                            @csrf
+                            <select name="academic_year_id" onchange="this.form.submit()" data-no-searchable="true"
+                                title="Changer l'année scolaire consultée (votre session uniquement)"
+                                class="text-xs font-black rounded-xl py-1.5 pl-2.5 pr-7 border shadow-xs cursor-pointer transition {{ $navIsArchiveMode ? 'bg-indigo-950 text-amber-300 border-indigo-800' : 'bg-white/90 text-purple-950 border-purple-900/20 hover:bg-white' }}">
+                                @foreach ($navAcademicYears as $ay)
+                                    <option value="{{ $ay->id }}" {{ $navCurrentYear?->id === $ay->id ? 'selected' : '' }} class="text-slate-900 bg-white">
+                                        {{ $ay->is_active ? '📅 ' : '📂 ' }}{{ $ay->name }}{{ $ay->is_active ? ' (Active)' : ($ay->is_closed ? ' (Clôturée)' : ' (Archive)') }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </form>
+                    @endif
+
                     <a href="{{ route('messages.index') }}"
                         class="px-2.5 py-1 bg-white/80 hover:bg-white text-purple-950 border border-purple-900/20 rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1.5"
                         title="Messagerie & Annonces">
@@ -140,8 +162,33 @@
             </div>
         </header>
 
+        @if ($navIsArchiveMode && $navCurrentYear)
+            <div class="bg-gradient-to-r from-indigo-950 via-purple-950 to-indigo-950 text-white px-4 sm:px-6 lg:px-8 py-2.5 border-b border-amber-400/40 flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm">
+                <div class="flex items-center gap-2 font-bold">
+                    <span class="text-base">📂</span>
+                    <span>
+                        Mode Consultation Historique : vous consultez l'année scolaire
+                        <strong class="text-amber-300 font-black">{{ $navCurrentYear->name }}</strong>
+                        @if ($navCurrentYear->is_closed)
+                            <span class="ml-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30 text-[10px] font-black uppercase">Clôturée · Lecture seule</span>
+                        @endif
+                        @if ($navRealActiveYear)
+                            <span class="text-purple-200 hidden sm:inline"> — Année active : {{ $navRealActiveYear->name }}</span>
+                        @endif
+                    </span>
+                </div>
+                <form method="POST" action="{{ route('academic-years.reset-view') }}">
+                    @csrf
+                    <button type="submit"
+                        class="px-3 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-purple-950 font-black text-[11px] shadow-xs transition cursor-pointer">
+                        ↩️ Revenir à l'année active{{ $navRealActiveYear ? ' ('.$navRealActiveYear->name.')' : '' }}
+                    </button>
+                </form>
+            </div>
+        @endif
+
         <!-- Main Page Slot -->
-        <main class="flex-1 bg-slate-50">
+        <main class="flex-1 flex flex-col {{ request()->routeIs('messages.*') ? 'bg-[#0B101B] md:bg-slate-100 overflow-hidden' : 'bg-slate-50' }}">
             @isset($header)
                 <header class="bg-white border-b border-slate-200/80 shadow-xs">
                     <div class="w-full px-4 sm:px-6 lg:px-8 py-5">

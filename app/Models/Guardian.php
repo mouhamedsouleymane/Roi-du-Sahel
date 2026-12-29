@@ -33,7 +33,9 @@ class Guardian extends Model
     public function students(): BelongsToMany
     {
         return $this->belongsToMany(Student::class, 'student_guardian')
-            ->withPivot(['is_primary_contact', 'can_pick_up']);
+            ->withPivot(['is_primary_contact', 'can_pick_up'])
+            ->orderBy('students.last_name')
+            ->orderBy('students.first_name');
     }
 
     public function schoolMessages(): HasMany

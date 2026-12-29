@@ -52,6 +52,7 @@ class EvaluationSeeder extends Seeder
                 ->first();
 
             $coefficientValue = $coeff?->coefficient ?? 1.00;
+            $maxScore = $asn->schoolClass->defaultMaxScore();
 
             // 1. Devoir N°1
             Evaluation::firstOrCreate(
@@ -64,7 +65,7 @@ class EvaluationSeeder extends Seeder
                 [
                     'teacher_id' => $asn->teacher_id,
                     'title' => "Devoir 1 - {$asn->subject->name}",
-                    'max_score' => 20.00,
+                    'max_score' => $maxScore,
                     'coefficient' => $coefficientValue,
                     'evaluation_date' => '2025-10-15',
                 ]
@@ -81,7 +82,7 @@ class EvaluationSeeder extends Seeder
                 [
                     'teacher_id' => $asn->teacher_id,
                     'title' => "Composition 1 - {$asn->subject->name}",
-                    'max_score' => 20.00,
+                    'max_score' => $maxScore,
                     'coefficient' => $coefficientValue,
                     'evaluation_date' => '2025-11-20',
                 ]

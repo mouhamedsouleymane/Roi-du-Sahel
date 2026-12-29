@@ -70,10 +70,16 @@ class StatsController extends Controller
         $averagesByClass = [];
         if ($latestPeriod) {
             $averagesByClass = ReportCard::selectRaw(
-                'classes.name as class_name, AVG(report_cards.general_average) as avg_class, COUNT(*) as nb,
-                 SUM(CASE WHEN report_cards.general_average >= 10 THEN 1 ELSE 0 END) as passing_count'
+                "classes.name as class_name, AVG(report_cards.general_average) as avg_class, COUNT(*) as nb,
+                 SUM(CASE WHEN cycles.code IN ('MATERNELLE', 'PRIMAIRE')
+                     THEN (CASE WHEN report_cards.general_average >= 5 THEN 1 ELSE 0 END)
+                     ELSE (CASE WHEN report_cards.general_average >= 10 THEN 1 ELSE 0 END)
+                 END) as passing_count"
             )
                 ->join('classes', 'report_cards.class_id', '=', 'classes.id')
+                ->join('levels', 'classes.level_id', '=', 'levels.id')
+                ->join('cycles', 'levels.cycle_id', '=', 'cycles.id')
+                ->where('classes.academic_year_id', $activeYearId)
                 ->where('report_cards.period_id', $latestPeriod->id)
                 ->groupBy('classes.name')
                 ->orderByDesc('avg_class')
@@ -89,7 +95,9 @@ class StatsController extends Controller
             'subjects.name as subject_name, COUNT(*) as total_grades, SUM(grades.is_absent) as total_absent'
         )
             ->join('evaluations', 'grades.evaluation_id', '=', 'evaluations.id')
+            ->join('periods', 'evaluations.period_id', '=', 'periods.id')
             ->join('subjects', 'evaluations.subject_id', '=', 'subjects.id')
+            ->where('periods.academic_year_id', $activeYearId)
             ->groupBy('subjects.name')
             ->having('total_grades', '>', 0)
             ->orderByDesc('total_absent')

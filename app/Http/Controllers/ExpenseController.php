@@ -29,9 +29,11 @@ class ExpenseController extends Controller
             ->when($categoryId, fn ($q) => $q->where('expense_category_id', $categoryId))
             ->when($month, fn ($q) => $q->whereMonth('expense_date', $month))
             ->when($paymentMethod, fn ($q) => $q->where('payment_method', $paymentMethod))
-            ->when($search, fn ($q) => $q->where('label', 'like', "%{$search}%")
-                ->orWhere('reference', 'like', "%{$search}%")
-                ->orWhere('supplier', 'like', "%{$search}%"))
+            ->when($search, fn ($q) => $q->where(function ($sub) use ($search) {
+                $sub->where('label', 'like', "%{$search}%")
+                    ->orWhere('reference', 'like', "%{$search}%")
+                    ->orWhere('supplier', 'like', "%{$search}%");
+            }))
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
             ->paginate(25)

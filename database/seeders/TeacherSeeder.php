@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Cycle;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -14,6 +15,9 @@ class TeacherSeeder extends Seeder
      */
     public function run(): void
     {
+        $maternelleId = Cycle::where('code', 'MATERNELLE')->value('id');
+        $primaireId = Cycle::where('code', 'PRIMAIRE')->value('id');
+
         $teachersData = [
             // ── Mathématiques ───────────────────────────────────────────
             ['name' => 'Prof. Ali Oumarou', 'email' => 'ali.oumarou@roisdusahel.ne', 'matricule' => 'ENS-2025-0001', 'speciality' => 'Mathématiques', 'qualification' => 'Master 2 Mathématiques Pure', 'employment_type' => 'PERMANENT'],
@@ -49,19 +53,19 @@ class TeacherSeeder extends Seeder
             ['name' => 'M. Ibrahim Sani', 'email' => 'ibrahim.sani@roisdusahel.ne', 'matricule' => 'ENS-2025-0013', 'speciality' => 'Arabe', 'qualification' => 'Licence Arabe', 'employment_type' => 'VACATAIRE'],
 
             // ── Maternelle (éducatrices) ────────────────────────────────
-            ['name' => 'Mme Mariama Ousmane', 'email' => 'mariama.ousmane@roisdusahel.ne', 'matricule' => 'ENS-2025-0016', 'speciality' => 'Maternelle', 'qualification' => 'CAP Petite Enfance', 'employment_type' => 'PERMANENT', 'cycle_id' => 1, 'is_polyvalent' => true],
-            ['name' => 'Mme Nafissa Saley', 'email' => 'nafissa.saley@roisdusahel.ne', 'matricule' => 'ENS-2025-0017', 'speciality' => 'Maternelle', 'qualification' => 'CAP Petite Enfance', 'employment_type' => 'PERMANENT', 'cycle_id' => 1, 'is_polyvalent' => true],
-            ['name' => 'Mme Balkissa Daouda', 'email' => 'balkissa.daouda@roisdusahel.ne', 'matricule' => 'ENS-2025-0018', 'speciality' => 'Maternelle', 'qualification' => 'CAP Petite Enfance', 'employment_type' => 'PERMANENT', 'cycle_id' => 1, 'is_polyvalent' => true],
+            ['name' => 'Mme Mariama Ousmane', 'email' => 'mariama.ousmane@roisdusahel.ne', 'matricule' => 'ENS-2025-0016', 'speciality' => 'Maternelle', 'qualification' => 'CAP Petite Enfance', 'employment_type' => 'PERMANENT', 'cycle_id' => $maternelleId, 'is_polyvalent' => true],
+            ['name' => 'Mme Nafissa Saley', 'email' => 'nafissa.saley@roisdusahel.ne', 'matricule' => 'ENS-2025-0017', 'speciality' => 'Maternelle', 'qualification' => 'CAP Petite Enfance', 'employment_type' => 'PERMANENT', 'cycle_id' => $maternelleId, 'is_polyvalent' => true],
+            ['name' => 'Mme Balkissa Daouda', 'email' => 'balkissa.daouda@roisdusahel.ne', 'matricule' => 'ENS-2025-0018', 'speciality' => 'Maternelle', 'qualification' => 'CAP Petite Enfance', 'employment_type' => 'PERMANENT', 'cycle_id' => $maternelleId, 'is_polyvalent' => true],
 
             // ── Primaire (instituteurs titulaires) ──────────────────────
-            ['name' => 'Mme Fati Amadou', 'email' => 'fati.amadou@roisdusahel.ne', 'matricule' => 'ENS-2025-0014', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'M. Moussa Ibrahim', 'email' => 'moussa.ibrahim@roisdusahel.ne', 'matricule' => 'ENS-2025-0015', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'M. Ousmane Mahamane', 'email' => 'ousmane.mahamane@roisdusahel.ne', 'matricule' => 'ENS-2025-0019', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'Mme Zeinabou Souley', 'email' => 'zeinabou.souley@roisdusahel.ne', 'matricule' => 'ENS-2025-0020', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'M. Salissou Adamou', 'email' => 'salissou.adamou@roisdusahel.ne', 'matricule' => 'ENS-2025-0021', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'Mme Ramatou Harouna', 'email' => 'ramatou.harouna@roisdusahel.ne', 'matricule' => 'ENS-2025-0022', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'M. Hamadou Garba', 'email' => 'hamadou.garba@roisdusahel.ne', 'matricule' => 'ENS-2025-0023', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
-            ['name' => 'Mme Halima Salifou', 'email' => 'halima.salifou@roisdusahel.ne', 'matricule' => 'ENS-2025-0024', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => 2, 'is_polyvalent' => true],
+            ['name' => 'Mme Fati Amadou', 'email' => 'fati.amadou@roisdusahel.ne', 'matricule' => 'ENS-2025-0014', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'M. Moussa Ibrahim', 'email' => 'moussa.ibrahim@roisdusahel.ne', 'matricule' => 'ENS-2025-0015', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'M. Ousmane Mahamane', 'email' => 'ousmane.mahamane@roisdusahel.ne', 'matricule' => 'ENS-2025-0019', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'Mme Zeinabou Souley', 'email' => 'zeinabou.souley@roisdusahel.ne', 'matricule' => 'ENS-2025-0020', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'M. Salissou Adamou', 'email' => 'salissou.adamou@roisdusahel.ne', 'matricule' => 'ENS-2025-0021', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'Mme Ramatou Harouna', 'email' => 'ramatou.harouna@roisdusahel.ne', 'matricule' => 'ENS-2025-0022', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'M. Hamadou Garba', 'email' => 'hamadou.garba@roisdusahel.ne', 'matricule' => 'ENS-2025-0023', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
+            ['name' => 'Mme Halima Salifou', 'email' => 'halima.salifou@roisdusahel.ne', 'matricule' => 'ENS-2025-0024', 'speciality' => 'Primaire', 'qualification' => 'CAP Instituteur', 'employment_type' => 'PERMANENT', 'cycle_id' => $primaireId, 'is_polyvalent' => true],
         ];
 
         foreach ($teachersData as $data) {

@@ -79,24 +79,28 @@ class ParentPortalController extends Controller
         ];
 
         if ($selectedStudent) {
-            // Bulletins officiels publiés
+            $activeYearId = $activeYear?->id ?? 0;
+
+            // Bulletins officiels publiés (uniquement année active)
             $reportCards = ReportCard::with(['period', 'schoolClass'])
                 ->where('student_id', $selectedStudent->id)
                 ->where('is_published', true)
+                ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->orderByDesc('created_at')
                 ->get();
 
             // Présences & Absences
             $attendances = Attendance::with(['subject'])
                 ->where('student_id', $selectedStudent->id)
-                ->where('academic_year_id', $activeYear?->id ?? 0)
+                ->where('academic_year_id', $activeYearId)
                 ->orderByDesc('attendance_date')
                 ->limit(25)
                 ->get();
 
-            // Notes et évaluations continues récentes
+            // Notes et évaluations continues récentes (uniquement année active)
             $grades = Grade::with(['evaluation.subject', 'evaluation.period', 'evaluation.teacher.user'])
                 ->where('student_id', $selectedStudent->id)
+                ->whereHas('evaluation.period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->latest()
                 ->limit(20)
                 ->get();

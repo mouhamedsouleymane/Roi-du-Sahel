@@ -44,9 +44,6 @@
                             </div>
                             <h1 class="text-3xl font-black text-white mt-1">{{ $schoolClass->name }}</h1>
                             <div class="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-purple-200">
-                                @if ($schoolClass->room_number)
-                                    <span>📍 Salle {{ $schoolClass->room_number }}</span>
-                                @endif
                                 <span>📅 Année : {{ $schoolClass->academicYear->name }}</span>
                                 @if ($schoolClass->mainTeacher)
                                     <span>👤 Prof Principal : {{ $schoolClass->mainTeacher->name }}</span>
@@ -144,7 +141,7 @@
                         </div>
                     </div>
                     <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-                        @forelse ($activeEnrollments->sortBy(fn($e) => $e->student->last_name) as $enrollment)
+                        @forelse ($activeEnrollments->sort(fn($a, $b) => strcasecmp($a->student?->last_name ?? '', $b->student?->last_name ?? '') ?: strcasecmp($a->student?->first_name ?? '', $b->student?->first_name ?? '')) as $enrollment)
                             @php
                                 $isGirl = $enrollment->student?->gender === 'F';
                             @endphp
@@ -291,86 +288,119 @@
                             </div>
                         </div>
                     @else
-                        {{-- Grille des 6 Jours (Lundi à Samedi) --}}
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-                            @foreach ($daysList as $dayKey => $dayLabel)
-                                @php
-                                    $daySlots = $schoolClass->schedules
-                                        ->where('day_of_week', $dayKey)
-                                        ->sortBy('start_time');
-                                @endphp
-                                <div
-                                    class="bg-slate-50/80 rounded-2xl border border-slate-200/70 p-3.5 flex flex-col justify-between">
-                                    {{-- En-tête du jour --}}
-                                    <div>
-                                        <div
-                                            class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-200">
-                                            <span class="text-xs font-black uppercase tracking-wider text-slate-800">
+                        @php
+                            $classTimeSlots = \App\Models\Schedule::extractTimeSlots(
+                                $schoolClass->schedules,
+                                $schoolClass->isPrimaire(),
+                                $schoolClass->isSecondary()
+                            );
+                        @endphp
+                        <div class="overflow-x-auto rounded-2xl border border-slate-200 shadow-2xs">
+                            <table class="w-full text-left border-collapse min-w-[700px]">
+                                <thead>
+                                    <tr class="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 text-white text-xs font-black uppercase tracking-wider">
+                                        <th class="p-3 text-center w-32 bg-purple-950/90 border-r border-purple-800">
+                                            🕒 Horaires
+                                        </th>
+                                        @foreach ($daysList as $dayKey => $dayLabel)
+                                            <th class="p-3 text-center border-r border-purple-800/60 last:border-r-0">
                                                 {{ $dayLabel }}
-                                            </span>
-                                            <span
-                                                class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full {{ $daySlots->isNotEmpty() ? 'bg-purple-100 text-purple-900' : 'bg-slate-200 text-slate-500' }}">
-                                                {{ $daySlots->count() }}
-                                            </span>
-                                        </div>
-
-                                        {{-- Créneaux du jour --}}
-                                        @if ($daySlots->isNotEmpty())
-                                            <div class="space-y-2">
-                                                @foreach ($daySlots as $slot)
-                                                    <div
-                                                        class="p-2.5 rounded-xl bg-white border border-purple-100 shadow-2xs hover:border-purple-300 hover:bg-purple-50/30 transition group">
-                                                        <div class="flex items-center justify-between gap-1 mb-1">
-                                                            <span
-                                                                class="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-900 shrink-0">
-                                                                {{ substr($slot->start_time, 0, 5) }} -
-                                                                {{ substr($slot->end_time, 0, 5) }}
-                                                            </span>
-                                                            @if ($slot->room_number)
-                                                                <span
-                                                                    class="text-[9px] font-bold text-slate-400 truncate">
-                                                                    📍 {{ $slot->room_number }}
-                                                                </span>
-                                                            @endif
-                                                        </div>
-                                                        <div class="text-xs font-black text-slate-900 leading-tight">
-                                                            {{ $slot->subject?->name }}
-                                                        </div>
-                                                        <div
-                                                            class="text-[10px] font-semibold text-slate-500 truncate mt-0.5">
-                                                            👤 {{ $slot->teacher?->user?->name ?? 'Non assigné' }}
-                                                        </div>
-                                                        <div
-                                                            class="flex items-center justify-end gap-1.5 mt-2 pt-1.5 border-t border-slate-100 opacity-60 group-hover:opacity-100 transition">
-                                                            <a href="{{ route('schedules.show', $slot) }}"
-                                                                class="p-1 text-slate-500 hover:text-purple-900 rounded hover:bg-purple-50 text-[10px] font-bold"
-                                                                title="Détails">
-                                                                👁️
-                                                            </a>
-                                                            <a href="{{ route('schedules.edit', $slot) }}"
-                                                                class="p-1 text-amber-600 hover:text-amber-800 rounded hover:bg-amber-50 text-[10px] font-bold"
-                                                                title="Modifier">
-                                                                ✏️
-                                                            </a>
-                                                        </div>
+                                            </th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200 text-xs">
+                                    @foreach ($classTimeSlots as $slotRange)
+                                        @php
+                                            $isPause = $slotRange['is_pause'] ?? false;
+                                        @endphp
+                                        @if ($isPause)
+                                            <tr class="bg-amber-50/40 border-y-2 border-slate-300">
+                                                <td class="p-2.5 font-black text-slate-700 bg-slate-50 text-center border-r border-slate-200 shrink-0">
+                                                    <span class="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-black">
+                                                        {{ $slotRange['label'] }}
+                                                    </span>
+                                                </td>
+                                                <td colspan="{{ count($daysList) }}" class="p-2.5 text-center bg-amber-50/50">
+                                                    <div class="font-black text-xs text-slate-900 leading-tight">
+                                                        {{ $slotRange['pause_title'] ?? $slotRange['label'] }}
                                                     </div>
-                                                @endforeach
-                                            </div>
+                                                    <div class="font-black text-xs text-slate-900 tracking-wider uppercase mt-0.5">
+                                                        {{ $slotRange['pause_subtitle'] ?? 'RÉCRÉATION' }}
+                                                    </div>
+                                                </td>
+                                            </tr>
                                         @else
-                                            <div class="py-6 text-center text-slate-400 text-xs italic">
-                                                Pas de cours
-                                            </div>
-                                        @endif
-                                    </div>
+                                            <tr class="hover:bg-slate-50/60 transition">
+                                                <td class="p-2.5 font-black text-purple-950 bg-slate-50 text-center border-r border-slate-200 whitespace-nowrap">
+                                                    {{ $slotRange['label'] }}
+                                                </td>
+                                                @foreach ($daysList as $dayKey => $dayLabel)
+                                                    @php
+                                                        $cellSlots = $schoolClass->schedules->filter(function ($s) use ($dayKey, $slotRange) {
+                                                            $sStart = substr((string) $s->start_time, 0, 5);
+                                                            $sEnd = substr((string) $s->end_time, 0, 5);
 
-                                    <div class="pt-2 mt-2 border-t border-slate-200/50">
-                                        <a href="{{ route('schedules.create', ['class_id' => $schoolClass->id, 'day_of_week' => $dayKey]) }}"
-                                            class="w-full py-1 text-[10px] font-black text-purple-800 hover:text-purple-950 hover:bg-purple-100/60 rounded-lg transition text-center block">
-                                            + Ajouter
-                                        </a>
-                                    </div>
-                                </div>
-                            @endforeach
+                                                            return strtoupper((string) $s->day_of_week) === $dayKey
+                                                                && $sStart === $slotRange['start']
+                                                                && $sEnd === $slotRange['end'];
+                                                        });
+                                                    @endphp
+                                                    <td class="p-2 align-top border-r border-slate-200 last:border-r-0 min-w-[120px]">
+                                                        @forelse ($cellSlots as $slot)
+                                                            <div class="p-2 rounded-xl bg-purple-50/70 border border-purple-200/80 hover:border-purple-400 transition group">
+                                                                <div class="text-xs font-black text-slate-900 leading-tight">
+                                                                    {{ $slot->subject?->name }}
+                                                                </div>
+                                                                <div class="text-[10px] font-semibold text-slate-500 truncate mt-0.5">
+                                                                    👤 {{ $slot->teacher?->user?->name ?? 'Non assigné' }}
+                                                                </div>
+                                                                <div class="flex items-center justify-end gap-1 mt-1.5 pt-1 border-t border-purple-100 opacity-60 group-hover:opacity-100 transition">
+                                                                    <a href="{{ route('schedules.show', $slot) }}"
+                                                                        class="p-0.5 text-slate-500 hover:text-purple-900 rounded text-[10px] font-bold"
+                                                                        title="Détails">
+                                                                        👁️
+                                                                    </a>
+                                                                    <a href="{{ route('schedules.edit', $slot) }}"
+                                                                        class="p-0.5 text-amber-600 hover:text-amber-800 rounded text-[10px] font-bold"
+                                                                        title="Modifier">
+                                                                        ✏️
+                                                                    </a>
+                                                                </div>
+                                                            </div>
+                                                        @empty
+                                                            <div class="py-2 text-center space-y-1.5">
+                                                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                                    Libre
+                                                                </span>
+                                                                <a href="{{ route('schedules.create', ['class_id' => $schoolClass->id, 'day' => $dayKey, 'start_time' => $slotRange['start'], 'end_time' => $slotRange['end']]) }}"
+                                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200/80 text-[10px] font-black transition">
+                                                                    + Ajouter
+                                                                </a>
+                                                            </div>
+                                                        @endforelse
+                                                    </td>
+                                                @endforeach
+                                            </tr>
+                                        @endif
+                                    @endforeach
+                                </tbody>
+                                <tfoot class="bg-slate-50 border-t border-slate-200">
+                                    <tr>
+                                        <td class="p-2 text-center text-[10px] font-black text-slate-400 uppercase border-r border-slate-200">
+                                            Actions
+                                        </td>
+                                        @foreach ($daysList as $dayKey => $dayLabel)
+                                            <td class="p-1.5 text-center border-r border-slate-200 last:border-r-0">
+                                                <a href="{{ route('schedules.create', ['class_id' => $schoolClass->id, 'day' => $dayKey]) }}"
+                                                    class="inline-block w-full py-1 text-[10px] font-black text-purple-800 hover:text-purple-950 hover:bg-purple-100/70 rounded-lg transition">
+                                                    + Ajouter
+                                                </a>
+                                            </td>
+                                        @endforeach
+                                    </tr>
+                                </tfoot>
+                            </table>
                         </div>
                     @endif
                 </div>

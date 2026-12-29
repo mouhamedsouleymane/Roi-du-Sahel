@@ -21,19 +21,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-8 animate-fade-in-up">
 
-            {{-- Notifications --}}
-            @if(session('status'))
-                <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>⚠️</span>
-                    <span>{{ session('error') }}</span>
-                </div>
-            @endif
 
             {{-- Stat Cards --}}
             @php

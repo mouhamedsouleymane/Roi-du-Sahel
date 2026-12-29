@@ -34,41 +34,57 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            @if (session('status'))
-                <div class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm font-semibold">
-                    {{ session('status') }}
-                </div>
-            @endif
 
-            @if (session('error'))
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm font-semibold">
-                    {{ session('error') }}
-                </div>
-            @endif
 
             <!-- En-tête Cycle -->
             <div class="bg-white shadow-xl rounded-3xl overflow-hidden border border-slate-200/80">
-                <div class="p-8 bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 text-white flex items-center gap-6">
-                    <div class="w-16 h-16 rounded-2xl bg-amber-400/20 border-2 border-amber-400/40 flex items-center justify-center text-3xl">
-                        🏛️
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-xs font-black uppercase tracking-widest px-2 py-0.5 rounded {{ $colorClass }} text-white">
-                                {{ $cycle->code }}
-                            </span>
-                            <span class="text-xs text-purple-300">{{ $cycle->start_time }} - {{ $cycle->end_time }}</span>
+                <div class="p-8 bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 text-white flex flex-wrap items-center justify-between gap-6">
+                    <div class="flex items-center gap-6">
+                        <div class="w-16 h-16 rounded-2xl bg-amber-400/20 border-2 border-amber-400/40 flex items-center justify-center text-3xl">
+                            {{ $cycle->iconEmoji() }}
                         </div>
-                        <h1 class="text-3xl font-black text-white mt-1">{{ $cycle->name }}</h1>
-                        @if ($cycle->description)
-                            <p class="text-purple-300 text-sm mt-1">{{ $cycle->description }}</p>
-                        @endif
-                        <p class="text-purple-400 text-xs mt-1">👕 T-shirt : {{ $cycle->uniform_tshirt_color }}</p>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full {{ $colorClass }} text-white">
+                                    {{ $cycle->code }}
+                                </span>
+                                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-purple-100">
+                                    {{ $cycle->isSemesterBased() ? 'Semestres · /20' : 'Trimestres · /10' }}
+                                </span>
+                                @if ($cycle->formattedSchedule())
+                                    <span class="text-xs text-purple-200 font-semibold">🕒 {{ $cycle->formattedSchedule() }}</span>
+                                @endif
+                            </div>
+                            <h1 class="text-3xl font-black text-white mt-1">{{ $cycle->name }}</h1>
+                            @if ($cycle->description)
+                                <p class="text-purple-200 text-sm mt-1">{{ $cycle->description }}</p>
+                            @endif
+                            <p class="text-purple-300 text-xs mt-1">👕 T-shirt : {{ $cycle->uniform_tshirt_color ?: 'Non définie' }}</p>
+                        </div>
                     </div>
+                    @if($activeYear ?? null)
+                        <span class="px-3.5 py-1.5 rounded-full text-xs font-black bg-white/15 text-white border border-white/20">
+                            {{ \App\Models\AcademicYear::isViewingArchive() ? '📂 Année consultée (Archive)' : '📅 Année active' }} : {{ $activeYear->name }}
+                        </span>
+                    @endif
                 </div>
 
                 <!-- Niveaux rattachés -->
-                <div class="p-8" x-data="{ showForm: false }">
+                <div class="p-8" x-data="{
+                    showForm: false,
+                    editModalOpen: false,
+                    editUrl: '',
+                    editCode: '',
+                    editName: '',
+                    editDescription: '',
+                    openEditLevel(url, code, name, description) {
+                        this.editUrl = url;
+                        this.editCode = code;
+                        this.editName = name;
+                        this.editDescription = description || '';
+                        this.editModalOpen = true;
+                    }
+                }">
                     <div class="flex justify-between items-center mb-4">
                         <h3 class="text-sm font-black text-slate-900 uppercase tracking-widest">
                             📚 Niveaux du Cycle ({{ $cycle->levels->count() }})
@@ -87,7 +103,7 @@
 
                     <!-- Formulaire ajout niveau -->
                     <div x-show="showForm" class="mb-6 p-4 bg-purple-50 rounded-2xl border border-purple-200" style="display:none">
-                        <form method="POST" action="{{ route('cycles.levels.store', $cycle) }}" class="grid grid-cols-4 gap-3">
+                        <form method="POST" action="{{ route('cycles.levels.store', $cycle) }}" class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             @csrf
                             <div>
                                 <label class="block text-xs font-bold text-slate-600 mb-1">Code</label>
@@ -97,11 +113,6 @@
                             <div>
                                 <label class="block text-xs font-bold text-slate-600 mb-1">Nom</label>
                                 <input type="text" name="name" required placeholder="Sixième"
-                                       class="w-full text-xs font-bold border-purple-300 rounded-lg px-2 py-1.5" />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">Ordre</label>
-                                <input type="number" name="order_index" required min="1" value="{{ $cycle->levels->max('order_index') + 1 }}"
                                        class="w-full text-xs font-bold border-purple-300 rounded-lg px-2 py-1.5" />
                             </div>
                             <div class="flex items-end">
@@ -114,6 +125,13 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         @forelse ($cycle->levels as $level)
+                            @php
+                                $totalClassesCount = (int) ($level->total_classes_count ?? $level->classes->count());
+                                $coefficientsCount = (int) ($level->coefficients_count ?? $level->coefficients->count());
+                                $teachersCount = (int) ($level->teachers_count ?? 0);
+                                $feeStructuresCount = (int) ($level->fee_structures_count ?? 0);
+                                $canDeleteLevel = $totalClassesCount === 0 && $coefficientsCount === 0 && $teachersCount === 0 && $feeStructuresCount === 0;
+                            @endphp
                             <div class="p-5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-purple-50/50 hover:border-purple-200 transition relative group flex flex-col justify-between">
                                 <div>
                                     <div class="flex justify-between items-start mb-1">
@@ -130,37 +148,50 @@
                                     </div>
                                     <div class="mt-3 flex flex-wrap gap-1">
                                         @foreach ($level->classes as $class)
-                                            <span class="px-2 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-900 rounded-full">{{ $class->name }}</span>
+                                            <a href="{{ route('classes.show', $class) }}" class="px-2 py-0.5 text-[10px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-full transition">{{ $class->name }}</a>
                                         @endforeach
                                     </div>
                                 </div>
-                                <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between">
-                                    <a href="{{ route('cycles.levels.show', [$cycle, $level]) }}" 
+                                <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                                    <a href="{{ route('cycles.levels.show', [$cycle, $level]) }}"
                                        class="text-xs font-bold text-purple-900 hover:text-purple-700 flex items-center gap-1">
-                                        <span>⚖️ Matières & Coefficients →</span>
+                                        <span>⚖️ Matières & Coeffs →</span>
                                     </a>
-                                    @if($level->classes->isEmpty() && $level->coefficients->isEmpty())
-                                        <form method="POST" action="{{ route('cycles.levels.destroy', [$cycle, $level]) }}" onsubmit="return confirm('Supprimer ce niveau ?')">
-                                            @csrf @method('DELETE')
-                                            <button type="submit"
-                                                    class="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition"
-                                                    title="Supprimer le niveau">
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button"
+                                                @click="openEditLevel('{{ route('cycles.levels.update', [$cycle, $level]) }}', @js($level->code), @js($level->name), @js($level->description))"
+                                                class="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition"
+                                                title="Modifier le niveau">
+                                            ✏️ Modifier
+                                        </button>
+                                        @if($canDeleteLevel)
+                                            <form method="POST" action="{{ route('cycles.levels.destroy', [$cycle, $level]) }}" onsubmit="return confirm('Supprimer ce niveau ?')">
+                                                @csrf @method('DELETE')
+                                                <button type="submit"
+                                                        class="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition"
+                                                        title="Supprimer le niveau">
+                                                    🗑️ Supprimer
+                                                </button>
+                                            </form>
+                                        @else
+                                            @php
+                                                if ($totalClassesCount > 0) {
+                                                    $levelBlockedReason = 'ce niveau contient '.$totalClassesCount.' classe(s)';
+                                                } elseif ($coefficientsCount > 0) {
+                                                    $levelBlockedReason = $coefficientsCount.' coefficient(s) y sont associés';
+                                                } elseif ($teachersCount > 0) {
+                                                    $levelBlockedReason = $teachersCount.' enseignant(s) y sont rattachés';
+                                                } else {
+                                                    $levelBlockedReason = $feeStructuresCount.' grille(s) tarifaire(s) y sont associées';
+                                                }
+                                            @endphp
+                                            <button type="button" disabled
+                                                    title="Impossible de supprimer : {{ $levelBlockedReason }}"
+                                                    class="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed">
                                                 🗑️ Supprimer
                                             </button>
-                                        </form>
-                                    @else
-                                        @php
-                                            $levelBlockedReason = $level->coefficients->count().' coefficient(s) y sont associés';
-                                            if ($level->classes->isNotEmpty()) {
-                                                $levelBlockedReason = 'ce niveau contient '.$level->classes->count().' classe(s)';
-                                            }
-                                        @endphp
-                                        <button type="button" disabled
-                                                title="Impossible de supprimer : {{ $levelBlockedReason }}"
-                                                class="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed">
-                                            🗑️ Supprimer
-                                        </button>
-                                    @endif
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
                         @empty
@@ -169,6 +200,52 @@
                             </div>
                         @endforelse
                     </div>
+
+                    <!-- Modale de modification de niveau -->
+                    <template x-teleport="body">
+                        <div x-show="editModalOpen" style="display: none;"
+                             class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
+                            <div @click.away="editModalOpen = false"
+                                 class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden text-left my-auto">
+                                <div class="p-5 bg-gradient-to-r from-purple-950 to-indigo-950 text-white flex items-center justify-between">
+                                    <div>
+                                        <h3 class="text-sm font-black uppercase tracking-wider">✏️ Modifier le Niveau</h3>
+                                        <p class="text-xs text-purple-200 font-semibold">Cycle : {{ $cycle->name }}</p>
+                                    </div>
+                                    <button type="button" @click="editModalOpen = false" class="text-white/80 hover:text-white text-lg font-black p-1">✕</button>
+                                </div>
+                                <form method="POST" :action="editUrl" class="p-6 space-y-4">
+                                    @csrf
+                                    @method('PUT')
+                                    <div>
+                                        <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Code</label>
+                                        <input type="text" name="code" x-model="editCode" required
+                                               class="w-full text-sm font-bold border-purple-300 rounded-xl uppercase" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Nom du Niveau</label>
+                                        <input type="text" name="name" x-model="editName" required
+                                               class="w-full text-sm font-bold border-purple-300 rounded-xl" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Description (optionnel)</label>
+                                        <textarea name="description" x-model="editDescription" rows="2"
+                                                  class="w-full text-xs border-purple-300 rounded-xl"></textarea>
+                                    </div>
+                                    <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                                        <button type="button" @click="editModalOpen = false"
+                                                class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition">
+                                            Annuler
+                                        </button>
+                                        <button type="submit"
+                                                class="px-4 py-2 text-xs font-black bg-purple-900 hover:bg-purple-800 text-white rounded-xl transition shadow-sm">
+                                            💾 Enregistrer
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </template>
                 </div>
             </div>
 

@@ -31,13 +31,6 @@
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             <!-- Flash Status Message -->
-            @if (session('status'))
-                <div
-                    class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-xs">
-                    <span class="text-lg">✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             @if ($errors->any())
                 <div

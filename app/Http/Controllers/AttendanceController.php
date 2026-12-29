@@ -8,6 +8,7 @@ use App\Models\Period;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Subject;
+use App\Models\Teacher;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,11 +20,21 @@ use Illuminate\View\View;
 class AttendanceController extends Controller
 {
     /**
-     * Checks if the connected user is a teacher.
+     * Checks if the connected user is a teacher (and not an administrator).
      */
     private function isTeacher(): bool
     {
-        return auth()->user()?->teacher !== null;
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        $adminRoles = ['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Fondatrice', 'Comptable'];
+        if ($user->hasRole($adminRoles)) {
+            return false;
+        }
+
+        return $user->teacher !== null || $user->hasRole('Enseignant');
     }
 
     /**
@@ -41,7 +52,7 @@ class AttendanceController extends Controller
             return null;
         }
 
-        $teacher = $user?->teacher;
+        $teacher = $user?->teacher ?? ($user?->hasRole('Enseignant') ? Teacher::where('user_id', $user->id)->first() : null);
         if (! $teacher) {
             return null;
         }
@@ -59,9 +70,17 @@ class AttendanceController extends Controller
     {
         $activeYear = AcademicYear::getActive();
 
-        $classes = SchoolClass::with('level.cycle')
-            ->where('academic_year_id', $activeYear?->id ?? 0)
-            ->get()
+        $classesQuery = SchoolClass::with('level.cycle')
+            ->where('academic_year_id', $activeYear?->id ?? 0);
+
+        // Si l'utilisateur connecté est un enseignant, restreindre strictement à ses classes affectées
+        if ($this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            $classesQuery->whereIn('id', $assignedClassIds);
+        }
+
+        $classes = $classesQuery->get()
             ->groupBy(fn ($c) => $c->level->cycle->name);
 
         return view('attendances.index', compact('classes', 'activeYear'));
@@ -83,20 +102,25 @@ class AttendanceController extends Controller
 
         $subjects = Subject::orderBy('name')->get();
 
-        // Si un enseignant, restreindre aux classes/matières assignées
+        // Si un enseignant, restreindre strictement aux classes/matières assignées
         if ($this->isTeacher()) {
             $teacherAssignments = $this->teacherAssignments();
             if ($teacherAssignments) {
-                $classes = $classes->whereIn('id', $teacherAssignments['classes']->pluck('id'));
-                $subjects = $subjects->whereIn('id', $teacherAssignments['subjects']->pluck('id'));
+                $assignedClassIds = $teacherAssignments['classes']->pluck('id')->all();
+                $classes = $classes->whereIn('id', $assignedClassIds);
+                $subjects = $subjects->whereIn('id', $teacherAssignments['subjects']->pluck('id')->all());
 
-                // Par défaut on prend la première classe et la première matière de l'enseignant si rien n'est spécifié
-                if (! $selectedClassId && $teacherAssignments['classes']->isNotEmpty()) {
+                // Par défaut on prend la première classe et la première matière si aucune sélection ou classe non affectée
+                if (! $selectedClassId || ! in_array((int) $selectedClassId, $assignedClassIds, true)) {
                     $selectedClassId = $teacherAssignments['classes']->first()?->id;
                 }
                 if (! $subjectId && $teacherAssignments['subjects']->isNotEmpty()) {
                     $subjectId = $teacherAssignments['subjects']->first()?->id;
                 }
+            } else {
+                $classes = collect();
+                $subjects = collect();
+                $selectedClassId = null;
             }
         }
 
@@ -307,6 +331,11 @@ class AttendanceController extends Controller
         }
 
         if (empty($validated['teacher_id']) && $this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            if (! in_array((int) $validated['class_id'], $assignedClassIds, true)) {
+                return redirect()->back()->withErrors(['error' => 'Accès non autorisé : cette classe ne vous est pas affectée.']);
+            }
             $validated['teacher_id'] = auth()->user()?->teacher?->id;
         }
 
@@ -357,6 +386,14 @@ class AttendanceController extends Controller
             'class_id' => ['required', Rule::exists('classes', 'id')->where('academic_year_id', $activeYear?->id ?? 0)],
         ]);
 
+        if ($this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            if (! in_array((int) $request->class_id, $assignedClassIds, true)) {
+                abort(403, 'Accès non autorisé : cette classe ne vous est pas affectée.');
+            }
+        }
+
         $schoolClass = SchoolClass::with('level.cycle')->findOrFail($request->class_id);
 
         // Dates distinctes de la classe, groupées par semaine
@@ -384,6 +421,14 @@ class AttendanceController extends Controller
             'week_start' => 'required|date',
             'subject_id' => 'nullable|exists:subjects,id',
         ]);
+
+        if ($this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            if (! in_array((int) $request->class_id, $assignedClassIds, true)) {
+                abort(403, 'Accès non autorisé : cette classe ne vous est pas affectée.');
+            }
+        }
 
         $schoolClass = SchoolClass::with('level.cycle')->findOrFail($request->class_id);
         $subject = $request->subject_id ? Subject::find($request->subject_id) : null;
@@ -457,6 +502,14 @@ class AttendanceController extends Controller
             'subject_id' => 'nullable|exists:subjects,id',
         ]);
 
+        if ($this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            if (! in_array((int) $validated['class_id'], $assignedClassIds, true)) {
+                return redirect()->back()->withErrors(['error' => 'Accès non autorisé : cette classe ne vous est pas affectée.']);
+            }
+        }
+
         $query = Attendance::where('class_id', $validated['class_id'])
             ->whereDate('attendance_date', $validated['attendance_date'])
             ->when(
@@ -497,15 +550,31 @@ class AttendanceController extends Controller
     public function report(Request $request): View
     {
         $activeYear = AcademicYear::getActive();
-        $classes = SchoolClass::with('level.cycle')
-            ->where('academic_year_id', $activeYear?->id ?? 0)
-            ->get();
+        $classesQuery = SchoolClass::with('level.cycle')
+            ->where('academic_year_id', $activeYear?->id ?? 0);
 
+        if ($this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            $classesQuery->whereIn('id', $assignedClassIds);
+        }
+
+        $classes = $classesQuery->get();
+
+        $defaultClassId = $classes->first()?->id;
         $request->mergeIfMissing([
-            'class_id' => $classes->first()?->id,
+            'class_id' => $defaultClassId,
             'start_date' => date('Y-m-01'),
             'end_date' => date('Y-m-d'),
         ]);
+
+        if ($this->isTeacher()) {
+            $teacherAssignments = $this->teacherAssignments();
+            $assignedClassIds = $teacherAssignments ? $teacherAssignments['classes']->pluck('id')->all() : [];
+            if ($request->filled('class_id') && ! in_array((int) $request->class_id, $assignedClassIds, true)) {
+                $request->merge(['class_id' => $defaultClassId]);
+            }
+        }
 
         $request->validate([
             'class_id' => 'nullable|exists:classes,id',

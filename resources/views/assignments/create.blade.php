@@ -7,7 +7,7 @@
                     <span>Nouvelle Affectation des Cours</span>
                 </h2>
                 <p class="text-xs font-bold text-slate-500 mt-1 flex items-center gap-2">
-                    <span>Année scolaire active :</span>
+                    <span>{{ \App\Models\AcademicYear::isViewingArchive() ? 'Année consultée (Archive)' : 'Année scolaire active' }} :</span>
                     <span
                         class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-950 font-black">
                         📅 {{ $activeYear?->name ?? 'Non définie' }}
@@ -27,7 +27,7 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="w-full px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-6 animate-fade-in-up" x-data="{
+        <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up" x-data="{
             classId: '{{ $selectedClass->id }}',
             isPolyvalent: {{ $isPolyvalentCycle ? 'true' : 'false' }},
             titulaireTeacherId: '{{ old('titulaire_teacher_id', $defaultTitulaireId) }}',
@@ -283,14 +283,12 @@
                                         <select x-model="titulaireTeacherId"
                                             class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-amber-500 focus:border-amber-500 py-2.5">
                                             <option value="">-- Choisir l'instituteur titulaire --</option>
-                                            <template x-for="t in eligibleTeachers" :key="t.id">
-                                                <option :value="t.id" :selected="titulaireTeacherId == t.id">
-                                                    <span x-text="t.name"></span>
-                                                    (<span x-text="t.matricule"></span>)
-                                                    <span
-                                                        x-text="t.is_assigned_to_this_class ? ' · [🌟 Titulaire actuel de cette classe]' : ' · [✅ Disponible]'"></span>
+                                            @foreach ($eligibleTeachers as $t)
+                                                <option value="{{ $t['id'] }}">
+                                                    {{ $t['name'] }} ({{ $t['matricule'] }}) ·
+                                                    {{ $t['is_assigned_to_this_class'] ? '[🌟 Titulaire actuel de cette classe]' : '[✅ Disponible]' }}
                                                 </option>
-                                            </template>
+                                            @endforeach
                                         </select>
                                     </div>
                                     <div class="sm:col-span-4">
@@ -391,17 +389,11 @@
                                             x-model="assignments['{{ $sbj['id'] }}']"
                                             class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500 py-2">
                                             <option value="">-- Non assigné (Vacant) --</option>
-                                            <template x-for="t in getTeachersForSubject(sbj)" :key="t.id">
-                                                <option :value="t.id"
-                                                    :selected="assignments['{{ $sbj['id'] }}'] == t.id">
-                                                    <span
-                                                        x-text="(isSpecialistFor(t, sbj) ? '⭐ ' : '') + t.name"></span>
-                                                    (<span x-text="t.matricule"></span><span
-                                                        x-text="t.speciality ? ' — ' + t.speciality : ''"></span>)
-                                                    <span
-                                                        x-text="t.is_assigned_to_this_class ? ' · [🌟 Titulaire]' : ''"></span>
+                                            @foreach ($eligibleTeachers as $t)
+                                                <option value="{{ $t['id'] }}">
+                                                    {{ $t['name'] }} ({{ $t['matricule'] }}{{ !empty($t['speciality']) ? ' — ' . $t['speciality'] : '' }}){{ $t['is_assigned_to_this_class'] ? ' · [🌟 Titulaire]' : '' }}
                                                 </option>
-                                            </template>
+                                            @endforeach
                                         </select>
                                     </div>
                                 </div>

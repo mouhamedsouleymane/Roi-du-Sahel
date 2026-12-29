@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\ClassSubjectCoefficient;
 use App\Models\Enrollment;
 use App\Models\Evaluation;
+use App\Models\EvaluationType;
 use App\Models\Grade;
 use App\Models\Period;
 use App\Models\ReportCard;
@@ -30,9 +31,14 @@ class ReportCardService
      *
      * @return array{mc: float|null, nc: float|null, ms: float|null}
      */
-    public function calculateSubjectScores(Student $student, int $subjectId, Period $period, bool $isSemesterBased = true): array
-    {
-        $evaluations = Evaluation::query()->where('period_id', $period->id)
+    public function calculateSubjectScores(
+        Student $student,
+        int $subjectId,
+        Period $period,
+        bool $isSemesterBased = true,
+        ?Collection $preloadedEvaluations = null
+    ): array {
+        $evaluations = $preloadedEvaluations ?? Evaluation::query()->where('period_id', $period->id)
             ->where('subject_id', $subjectId)
             ->with(['grades' => function ($q) use ($student) {
                 $q->where('student_id', $student->id);
@@ -44,19 +50,21 @@ class ReportCardService
         }
 
         $mcSum = 0.0;
-        $mcCount = 0;
+        $mcWeight = 0.0;
 
         $ncSum = 0.0;
-        $ncCount = 0;
+        $ncWeight = 0.0;
 
         $allSum = 0.0;
-        $allCount = 0;
+        $allWeight = 0.0;
 
         $targetScale = $isSemesterBased ? 20.0 : 10.0;
 
         foreach ($evaluations as $eval) {
             /** @var Grade|null $grade */
-            $grade = $eval->grades->first();
+            $grade = $preloadedEvaluations !== null
+                ? $eval->grades->firstWhere('student_id', $student->id)
+                : $eval->grades->first();
 
             if (! $grade || $grade->is_absent || $grade->score === null) {
                 continue;
@@ -64,30 +72,27 @@ class ReportCardService
 
             $maxScore = (float) ($eval->max_score > 0 ? $eval->max_score : $targetScale);
             $normalized = ((float) $grade->score / $maxScore) * $targetScale;
+            $evalWeight = (float) ($eval->coefficient > 0 ? $eval->coefficient : 1.0);
 
-            $allSum += $normalized;
-            $allCount++;
+            $allSum += $normalized * $evalWeight;
+            $allWeight += $evalWeight;
 
-            $type = strtoupper((string) $eval->type);
-            if (in_array($type, ['DEVOIR', 'CONTROLE'], true)) {
-                $mcSum += $normalized;
-                $mcCount++;
-            } elseif (in_array($type, ['COMPOSITION', 'EXAMEN'], true)) {
-                $ncSum += $normalized;
-                $ncCount++;
+            $bucket = EvaluationType::resolveBucket((string) $eval->type);
+            if ($bucket === 'NC') {
+                $ncSum += $normalized * $evalWeight;
+                $ncWeight += $evalWeight;
             } else {
-                // Par défaut, toute autre évaluation continue va dans le bloc MC
-                $mcSum += $normalized;
-                $mcCount++;
+                $mcSum += $normalized * $evalWeight;
+                $mcWeight += $evalWeight;
             }
         }
 
-        if ($allCount === 0) {
+        if ($allWeight <= 0) {
             return ['mc' => null, 'nc' => null, 'ms' => null];
         }
 
-        $mc = $mcCount > 0 ? round($mcSum / $mcCount, 2) : null;
-        $nc = $ncCount > 0 ? round($ncSum / $ncCount, 2) : null;
+        $mc = $mcWeight > 0 ? round($mcSum / $mcWeight, 2) : null;
+        $nc = $ncWeight > 0 ? round($ncSum / $ncWeight, 2) : null;
 
         if ($isSemesterBased) {
             if ($mc !== null && $nc !== null) {
@@ -106,9 +111,9 @@ class ReportCardService
             // Note de composition uniquement, barème officiel sur 10 points
             if ($nc !== null) {
                 $ms = $nc;
-            } elseif ($allCount > 0) {
+            } elseif ($allWeight > 0) {
                 // Fallback si l'évaluation n'a pas été typée explicitement COMPOSITION
-                $ms = round($allSum / $allCount, 2);
+                $ms = round($allSum / $allWeight, 2);
                 $nc = $ms;
             } else {
                 $ms = null;
@@ -151,23 +156,28 @@ class ReportCardService
         Period $period,
         int $classId,
         array $subjectRanks = [],
-        array $classStats = []
+        array $classStats = [],
+        ?Collection $preloadedEvaluationsBySubject = null,
+        ?Collection $preloadedSubjectCoefficients = null,
+        ?SchoolClass $preloadedClass = null
     ): array {
-        $schoolClass = SchoolClass::with('level.cycle')->find($classId);
+        $schoolClass = $preloadedClass ?? SchoolClass::with('level.cycle')->find($classId);
         $levelId = $schoolClass?->level_id ?? 0;
         $isSemesterBased = $schoolClass?->isSemesterBased() ?? true;
 
-        $subjectCoefficients = ClassSubjectCoefficient::query()->where('level_id', $levelId)
+        $subjectCoefficients = $preloadedSubjectCoefficients ?? ClassSubjectCoefficient::query()->where('level_id', $levelId)
             ->with('subject')
             ->get()
             ->keyBy('subject_id');
 
         // Fallback si aucune matière n'a été rattachée au niveau
         if ($subjectCoefficients->isEmpty()) {
-            $evalSubjectIds = Evaluation::query()->where('period_id', $period->id)
-                ->where('class_id', $classId)
-                ->pluck('subject_id')
-                ->unique();
+            $evalSubjectIds = $preloadedEvaluationsBySubject !== null
+                ? $preloadedEvaluationsBySubject->keys()
+                : Evaluation::query()->where('period_id', $period->id)
+                    ->where('class_id', $classId)
+                    ->pluck('subject_id')
+                    ->unique();
 
             $fallbackSubjects = Subject::query()->whereIn('id', $evalSubjectIds)->get();
             foreach ($fallbackSubjects as $sbj) {
@@ -194,7 +204,10 @@ class ReportCardService
         $conductGrade = null;
 
         foreach ($subjectCoefficients as $subjectId => $coeff) {
-            $scores = $this->calculateSubjectScores($student, $subjectId, $period, $isSemesterBased);
+            $subjectEvaluations = $preloadedEvaluationsBySubject !== null
+                ? ($preloadedEvaluationsBySubject->get($subjectId) ?? collect())
+                : null;
+            $scores = $this->calculateSubjectScores($student, $subjectId, $period, $isSemesterBased, $subjectEvaluations);
             $ms = $scores['ms'];
 
             $subject = $coeff->subject;
@@ -283,9 +296,13 @@ class ReportCardService
         $levelId = $schoolClass->level_id ?? 0;
         $isSemesterBased = $schoolClass->isSemesterBased();
 
-        $enrollments = Enrollment::query()->where('class_id', $classId)
-            ->where('academic_year_id', $period->academic_year_id)
-            ->where('status', 'VALIDE')
+        $enrollments = Enrollment::query()->where('enrollments.class_id', $classId)
+            ->where('enrollments.academic_year_id', $period->academic_year_id)
+            ->where('enrollments.status', 'VALIDE')
+            ->join('students', 'enrollments.student_id', '=', 'students.id')
+            ->orderBy('students.last_name')
+            ->orderBy('students.first_name')
+            ->select('enrollments.*')
             ->with('student')
             ->get();
 
@@ -318,13 +335,22 @@ class ReportCardService
             }
         }
 
+        // 1bis. Pré-chargement unique de toutes les évaluations et notes de la classe pour la période (évite N+1)
+        $evaluationsBySubject = Evaluation::query()
+            ->where('period_id', $period->id)
+            ->where('class_id', $classId)
+            ->with('grades')
+            ->get()
+            ->groupBy('subject_id');
+
         // 2. Pré-calcul des notes MS par matière pour tous les élèves, afin de déterminer les rangs par matière
         $subjectRanks = [];
         foreach ($subjectCoefficients as $subjectId => $coeff) {
             $subjectScoresByStudent = [];
+            $subjectEvaluations = $evaluationsBySubject->get($subjectId) ?? collect();
 
             foreach ($enrollments as $enrollment) {
-                $scores = $this->calculateSubjectScores($enrollment->student, $subjectId, $period, $isSemesterBased);
+                $scores = $this->calculateSubjectScores($enrollment->student, $subjectId, $period, $isSemesterBased, $subjectEvaluations);
                 if ($scores['ms'] !== null) {
                     $subjectScoresByStudent[$enrollment->student_id] = $scores['ms'];
                 }
@@ -355,7 +381,10 @@ class ReportCardService
                 $period,
                 $classId,
                 $subjectRanks,
-                []
+                [],
+                $evaluationsBySubject,
+                $subjectCoefficients,
+                $schoolClass
             );
 
             $averages[$enrollment->student_id] = $payload['average'];

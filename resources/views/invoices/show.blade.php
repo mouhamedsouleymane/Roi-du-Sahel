@@ -28,13 +28,8 @@
     </x-slot>
 
     <div class="py-12 bg-slate-50 min-h-screen">
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
+        <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            @if (session('status'))
-                <div class="bg-emerald-100 border border-emerald-400 text-emerald-800 px-4 py-3 rounded-2xl shadow-xs">
-                    <strong>Succès ! </strong>{{ session('status') }}
-                </div>
-            @endif
 
             @if ($errors->any())
                 <div class="bg-red-100 border border-red-400 text-red-800 px-4 py-3 rounded-2xl shadow-xs">

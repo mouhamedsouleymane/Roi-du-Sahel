@@ -22,13 +22,6 @@
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6">
 
             <!-- Flash Status Message -->
-            @if (session('status'))
-                <div
-                    class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-xs">
-                    <span class="text-lg">✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             <!-- 4 Cartes Statistiques Globales -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -119,10 +112,6 @@
                     </div>
 
                     <div class="flex items-center gap-2">
-                        <button type="submit"
-                            class="flex-1 py-2.5 px-4 bg-purple-900 hover:bg-purple-800 text-amber-300 font-extrabold text-xs uppercase tracking-wider rounded-2xl shadow-md transition">
-                            🔍 Filtrer
-                        </button>
                         @if ($search || $relationship)
                             <a href="{{ route('guardians.index') }}"
                                 class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-2xl transition">

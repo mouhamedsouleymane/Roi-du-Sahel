@@ -29,15 +29,6 @@
     <div class="py-6 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            @if (session('status'))
-                <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-center gap-3 shadow-xs">
-                    <span class="text-2xl">✅</span>
-                    <div>
-                        <div class="font-black text-sm text-emerald-900">Succès !</div>
-                        <div class="text-xs text-emerald-800">{{ session('status') }}</div>
-                    </div>
-                </div>
-            @endif
 
             {{-- INFO BANNER --}}
             <div class="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 rounded-3xl p-6 text-white shadow-xl">
@@ -83,7 +74,6 @@
                             <thead class="bg-gradient-to-r from-purple-950 to-indigo-950 text-white">
                                 <tr>
                                     <th class="px-6 py-3 text-left text-xs font-black uppercase tracking-widest w-10">#</th>
-                                    <th class="px-6 py-3 text-left text-xs font-black uppercase tracking-widest">Matricule</th>
                                     <th class="px-6 py-3 text-left text-xs font-black uppercase tracking-widest">Élève</th>
                                     <th class="px-6 py-3 text-center text-xs font-black uppercase tracking-widest">Absent</th>
                                     <th class="px-6 py-3 text-center text-xs font-black uppercase tracking-widest">
@@ -97,7 +87,6 @@
                                     @php $grade = $student->grades->first(); @endphp
                                     <tr class="hover:bg-purple-50/30 transition">
                                         <td class="px-6 py-3 text-sm text-slate-400 font-bold tabular-nums">{{ $i + 1 }}</td>
-                                        <td class="px-6 py-3 text-xs font-black font-mono text-indigo-600">{{ $student->matricule }}</td>
                                         <td class="px-6 py-3 text-sm font-black text-slate-900">
                                             {{ $student->last_name }} {{ $student->first_name }}
                                         </td>
@@ -120,6 +109,7 @@
                                                    step="0.25"
                                                    value="{{ $grade && !$grade->is_absent ? $grade->score : '' }}"
                                                    placeholder="—"
+                                                   oninput="clampScore(this, {{ (float) $evaluation->max_score }})"
                                                    {{ $grade?->is_absent ? 'disabled' : '' }}
                                                    class="w-24 text-center text-sm font-black border-purple-300 rounded-xl shadow-xs focus:border-purple-500 focus:ring-purple-500 disabled:bg-slate-100 disabled:text-slate-400 transition" />
                                         </td>
@@ -160,6 +150,17 @@
             } else {
                 field.disabled = false;
                 field.focus();
+            }
+        }
+        function clampScore(input, maxScore) {
+            if (input.value === '') return;
+            const val = parseFloat(input.value);
+            if (!isNaN(val)) {
+                if (val > maxScore) {
+                    input.value = maxScore;
+                } else if (val < 0) {
+                    input.value = 0;
+                }
             }
         }
     </script>

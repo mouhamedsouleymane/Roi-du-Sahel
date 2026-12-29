@@ -17,7 +17,7 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
+        <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             {{-- Alertes erreurs --}}
             @if ($errors->any())

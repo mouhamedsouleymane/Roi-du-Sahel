@@ -18,7 +18,7 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
+        <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             {{-- Alertes erreurs --}}
             @if ($errors->any())
@@ -152,40 +152,6 @@
                             <h3 class="text-base font-black text-slate-900">1. Informations Générales</h3>
                             <p class="text-xs text-slate-500 font-semibold">Identité pédagogique et classification de la
                                 matière</p>
-                        </div>
-                    </div>
-
-                    {{-- Suggestions rapides de matières courantes --}}
-                    <div>
-                        <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-1.5">⚡
-                            Remplissage rapide par discipline officielle :</span>
-                        <div class="flex flex-wrap gap-1.5">
-                            <button type="button" @click="applyPreset('MATH', 'Mathématiques', 'scientifique')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">MATH</button>
-                            <button type="button" @click="applyPreset('FRAN', 'Français', 'litteraire')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">FRAN</button>
-                            <button type="button" @click="applyPreset('PC', 'Physique - Chimie', 'scientifique')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">PC</button>
-                            <button type="button"
-                                @click="applyPreset('SVT', 'Sciences de la Vie et de la Terre', 'scientifique')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">SVT</button>
-                            <button type="button"
-                                @click="applyPreset('HIST_GEO', 'Histoire - Géographie', 'sciences_humaines')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">HIST_GEO</button>
-                            <button type="button" @click="applyPreset('ANG', 'Anglais', 'litteraire')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">ANG</button>
-                            <button type="button" @click="applyPreset('PHIL', 'Philosophie', 'sciences_humaines')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">PHIL</button>
-                            <button type="button"
-                                @click="applyPreset('ECM', 'Éducation Civique et Morale', 'sciences_humaines')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">ECM</button>
-                            <button type="button"
-                                @click="applyPreset('EPS', 'Éducation Physique et Sportive', 'sport_arts')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">EPS</button>
-                            <button type="button" @click="applyPreset('INFO', 'Informatique', 'scientifique')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">INFO</button>
-                            <button type="button" @click="applyPreset('ARABE', 'Arabe', 'litteraire')"
-                                class="px-2.5 py-1 text-xs font-black bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-lg transition">ARABE</button>
                         </div>
                     </div>
 

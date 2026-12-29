@@ -32,7 +32,7 @@
     </x-slot>
 
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
-        <div class="w-full px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-6 animate-fade-in-up">
+        <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
             {{-- Hero Banner --}}
             <div class="bg-white shadow-xl rounded-3xl overflow-hidden border border-slate-200/80">

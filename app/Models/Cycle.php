@@ -10,6 +10,9 @@ class Cycle extends Model
 {
     use HasFactory;
 
+    /** @var list<string> */
+    public const ALLOWED_UNIFORM_COLORS = ['Violet', 'Jaune', 'Vert', 'Bleu', 'Rouge'];
+
     protected $fillable = [
         'code',
         'name',
@@ -104,6 +107,43 @@ class Cycle extends Model
             $this->isLycee() => '🎓',
             default => '🏫',
         };
+    }
+
+    /**
+     * Ordre pédagogique naturel pour l'affichage (Maternelle -> Primaire -> Collège -> Lycée).
+     */
+    public function pedagogicalOrder(): int
+    {
+        return match (true) {
+            $this->isMaternelle() => 1,
+            $this->isPrimaire() => 2,
+            $this->isCollege() => 3,
+            $this->isLycee() => 4,
+            default => 99,
+        };
+    }
+
+    /**
+     * Barème de notation par défaut (10 pour Maternelle/Primaire, 20 pour Collège/Lycée).
+     */
+    public function gradingScale(): int
+    {
+        return $this->isSemesterBased() ? 20 : 10;
+    }
+
+    /**
+     * Plage horaire formatée sans secondes (ex: "08:00 - 13:30") ou null si non renseignée.
+     */
+    public function formattedSchedule(): ?string
+    {
+        $start = $this->start_time ? substr((string) $this->start_time, 0, 5) : null;
+        $end = $this->end_time ? substr((string) $this->end_time, 0, 5) : null;
+
+        if ($start && $end) {
+            return "{$start} - {$end}";
+        }
+
+        return $start ?? $end;
     }
 
     /**

@@ -65,15 +65,6 @@
     }">
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6">
 
-            {{-- Flash Messages --}}
-            @if (session('status'))
-                <div class="bg-emerald-50 border-l-4 border-emerald-500 text-emerald-900 p-4 rounded-xl shadow-xs flex items-center justify-between">
-                    <div class="flex items-center gap-2 font-bold text-sm">
-                        <span>✅</span>
-                        <span>{{ session('status') }}</span>
-                    </div>
-                </div>
-            @endif
 
             @if ($errors->any())
                 <div class="bg-red-50 border-l-4 border-red-500 text-red-900 p-4 rounded-xl shadow-xs">
@@ -567,7 +558,7 @@
             {{-- ======================================================== --}}
             <div x-show="activeTab === 'generation'" x-transition class="space-y-6" style="display: none;">
 
-                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 max-w-2xl">
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 w-full">
                     <div class="flex items-center gap-2 pb-3 mb-4 border-b border-slate-100">
                         <span class="p-2 rounded-xl bg-purple-100 text-purple-900 text-lg">⚡</span>
                         <div>

@@ -1,3 +1,6 @@
+@php
+    $isRestrictedTeacher = $isRestrictedTeacher ?? false;
+@endphp
 <x-app-layout>
     <x-slot name="header">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -28,22 +31,29 @@
                 </h2>
             </div>
             <div class="flex items-center gap-3 no-print">
-                <a href="{{ route('schedules.edit', $schedule) }}" 
-                   class="px-4 py-2 text-xs font-black bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition shadow-sm flex items-center gap-1.5">
-                    ✏️ Modifier
-                </a>
-                <form method="POST" action="{{ route('schedules.destroy', $schedule) }}" 
-                      data-confirm="Êtes-vous certain de vouloir supprimer définitivement ce créneau ?">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="px-4 py-2 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl transition shadow-sm flex items-center gap-1.5">
-                        🗑️ Supprimer
-                    </button>
-                </form>
-                <a href="{{ route('schedules.index', ['class_id' => $schedule->class_id]) }}" 
-                   class="px-4 py-2 text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition">
-                    ← Emploi du Temps ({{ $schedule->schoolClass?->name }})
-                </a>
+                @if (!$isRestrictedTeacher)
+                    <a href="{{ route('schedules.edit', $schedule) }}" 
+                       class="px-4 py-2 text-xs font-black bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition shadow-sm flex items-center gap-1.5">
+                        ✏️ Modifier
+                    </a>
+                    <form method="POST" action="{{ route('schedules.destroy', $schedule) }}" 
+                          data-confirm="Êtes-vous certain de vouloir supprimer définitivement ce créneau ?">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="px-4 py-2 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl transition shadow-sm flex items-center gap-1.5">
+                            🗑️ Supprimer
+                        </button>
+                    </form>
+                    <a href="{{ route('schedules.index', ['class_id' => $schedule->class_id]) }}" 
+                       class="px-4 py-2 text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition">
+                        ← Emploi du Temps ({{ $schedule->schoolClass?->name }})
+                    </a>
+                @else
+                    <a href="{{ route('schedules.index') }}" 
+                       class="px-4 py-2 text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition">
+                        ← Mon Emploi du Temps
+                    </a>
+                @endif
             </div>
         </div>
     </x-slot>
@@ -51,12 +61,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            {{-- Alertes --}}
-            @if (session('status'))
-                <div class="p-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-xl text-xs font-black text-emerald-900 shadow-xs">
-                    ✅ {{ session('status') }}
-                </div>
-            @endif
 
             @if ($errors->any())
                 <div class="bg-rose-50 border-l-4 border-rose-500 p-4 rounded-xl shadow-xs">
@@ -164,44 +168,68 @@
                 {{-- Colonne 3 : Actions Rapides & Duplication --}}
                 <div class="space-y-6">
 
-                    {{-- Formulaire de Duplication Rapide --}}
-                    <div class="bg-white shadow-xl rounded-3xl p-6 border border-slate-200/80">
-                        <h3 class="text-sm font-black text-purple-950 uppercase tracking-wider mb-2 flex items-center gap-2">
-                            <span>📋</span> Dupliquer ce créneau
-                        </h3>
-                        <p class="text-xs text-slate-500 font-medium mb-4">
-                            Ajoutez rapidement ce cours à un autre jour de la semaine sans ressaisir les informations.
-                        </p>
+                    @if (!$isRestrictedTeacher)
+                        {{-- Formulaire de Duplication Rapide --}}
+                        <div class="bg-white shadow-xl rounded-3xl p-6 border border-slate-200/80">
+                            <h3 class="text-sm font-black text-purple-950 uppercase tracking-wider mb-2 flex items-center gap-2">
+                                <span>📋</span> Dupliquer ce créneau
+                            </h3>
+                            <p class="text-xs text-slate-500 font-medium mb-4">
+                                Ajoutez rapidement ce cours à un autre jour de la semaine sans ressaisir les informations.
+                            </p>
 
-                        <form method="POST" action="{{ route('schedules.duplicate', $schedule) }}" class="space-y-4">
-                            @csrf
-                            <div>
-                                <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Jour Cible</label>
-                                <select name="target_day" required class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                                    @foreach (['LUNDI' => 'Lundi', 'MARDI' => 'Mardi', 'MERCREDI' => 'Mercredi', 'JEUDI' => 'Jeudi', 'VENDREDI' => 'Vendredi', 'SAMEDI' => 'Samedi'] as $val => $label)
-                                        <option value="{{ $val }}" {{ $schedule->day_of_week === $val ? 'selected' : '' }}>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-3">
+                            <form method="POST" action="{{ route('schedules.duplicate', $schedule) }}" class="space-y-4">
+                                @csrf
                                 <div>
-                                    <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Début</label>
-                                    <input type="time" name="start_time" required value="{{ substr($schedule->start_time, 0, 5) }}"
-                                           class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
+                                    <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Jour Cible</label>
+                                    <select name="target_day" required class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
+                                        @foreach (['LUNDI' => 'Lundi', 'MARDI' => 'Mardi', 'MERCREDI' => 'Mercredi', 'JEUDI' => 'Jeudi', 'VENDREDI' => 'Vendredi', 'SAMEDI' => 'Samedi'] as $val => $label)
+                                            <option value="{{ $val }}" {{ $schedule->day_of_week === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
                                 </div>
-                                <div>
-                                    <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Fin</label>
-                                    <input type="time" name="end_time" required value="{{ substr($schedule->end_time, 0, 5) }}"
-                                           class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
-                                </div>
-                            </div>
 
-                            <button type="submit" class="w-full py-2.5 px-4 bg-purple-900 hover:bg-purple-950 text-white font-black text-xs rounded-xl transition shadow-md flex items-center justify-center gap-2">
-                                <span>➕</span> Dupliquer le Créneau
-                            </button>
-                        </form>
-                    </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Début</label>
+                                        <input type="time" name="start_time" required value="{{ substr($schedule->start_time, 0, 5) }}"
+                                               class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">Fin</label>
+                                        <input type="time" name="end_time" required value="{{ substr($schedule->end_time, 0, 5) }}"
+                                               class="w-full text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500" />
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="w-full py-2.5 px-4 bg-purple-900 hover:bg-purple-950 text-white font-black text-xs rounded-xl transition shadow-md flex items-center justify-center gap-2">
+                                    <span>➕</span> Dupliquer le Créneau
+                                </button>
+                            </form>
+                        </div>
+                    @elseif (auth()->user()?->teacher && (int) $schedule->teacher_id === (int) auth()->user()->teacher->id)
+                        {{-- Actions Pédagogiques Rapides (Enseignant) --}}
+                        <div class="bg-white shadow-xl rounded-3xl p-6 border border-slate-200/80 space-y-3">
+                            <h3 class="text-sm font-black text-purple-950 uppercase tracking-wider flex items-center gap-2">
+                                <span>⚡</span> Actions Pédagogiques
+                            </h3>
+                            <p class="text-xs text-slate-500 font-medium">
+                                Accédez directement aux outils de votre séance pour {{ $schedule->schoolClass?->name }}.
+                            </p>
+                            <div class="grid grid-cols-1 gap-2.5 pt-1">
+                                <a href="{{ route('attendances.create', ['class_id' => $schedule->class_id, 'subject_id' => $schedule->subject_id]) }}"
+                                    class="w-full py-2.5 px-4 bg-purple-900 hover:bg-purple-800 text-amber-300 font-black text-xs rounded-xl transition shadow-sm flex items-center justify-center gap-2">
+                                    <span>📋</span>
+                                    <span>Faire l'appel pour ce cours</span>
+                                </a>
+                                <a href="{{ route('evaluations.index', ['class_id' => $schedule->class_id, 'subject_id' => $schedule->subject_id]) }}"
+                                    class="w-full py-2.5 px-4 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 font-black text-xs rounded-xl transition flex items-center justify-center gap-2">
+                                    <span>📝</span>
+                                    <span>Saisir des notes</span>
+                                </a>
+                            </div>
+                        </div>
+                    @endif
 
                     {{-- Autres cours de l'enseignant --}}
                     @if ($schedule->teacher)

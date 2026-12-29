@@ -17,6 +17,11 @@
                 </p>
             </div>
             <div class="flex items-center gap-2">
+                <button type="button" @click="$dispatch('open-eval-types-modal')"
+                        class="px-3.5 py-2 bg-white hover:bg-purple-50 text-purple-950 border border-purple-200 text-xs font-black rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                    <span>⚙️</span>
+                    <span>Types d'évaluation</span>
+                </button>
                 <button type="button" @click="openCreateModal()"
                         class="px-4 py-2 bg-gradient-to-r from-purple-950 to-indigo-950 hover:from-purple-900 hover:to-indigo-900 text-white text-xs font-black rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer">
                     <span>➕</span>
@@ -54,16 +59,6 @@
          )">
         <div class="w-full sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            {{-- ── ALERTES ─────────────────────────────────────────────── --}}
-            @if (session('status'))
-                <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-center gap-3 shadow-xs">
-                    <span class="text-2xl">✅</span>
-                    <div>
-                        <div class="font-black text-sm text-emerald-900">Succès !</div>
-                        <div class="text-xs text-emerald-800">{{ session('status') }}</div>
-                    </div>
-                </div>
-            @endif
 
             @if ($errors->any())
                 <div class="p-4 rounded-2xl bg-rose-50 border border-rose-300 flex items-center gap-3 shadow-xs">
@@ -83,6 +78,9 @@
                         <label class="block text-[11px] font-black text-slate-600 uppercase tracking-wider mb-1.5">📅 Période</label>
                         <select name="period_id" onchange="this.form.submit()"
                                 class="w-full text-xs font-bold rounded-xl border-purple-300 focus:border-purple-600 focus:ring-purple-600">
+                            <option value="" {{ ! $selectedPeriodId ? 'selected' : '' }}>
+                                📅 Toutes les périodes en cours (T &amp; S)
+                            </option>
                             @php
                                 $trimestres = $periods->where('type', 'TRIMESTRE')->sortBy('order');
                                 $semestres = $periods->where('type', 'SEMESTRE')->sortBy('order');
@@ -147,10 +145,6 @@
                     </div>
 
                     <div class="flex items-center gap-2">
-                        <button type="submit"
-                                class="flex-1 px-4 py-2.5 bg-purple-900 hover:bg-purple-800 text-white text-xs font-black rounded-xl shadow-xs transition">
-                            Filtrer
-                        </button>
                         @if ($selectedClassId || $selectedSubjectId || $selectedCycleId || $selectedLevelId || $search)
                             <a href="{{ route('evaluations.index', ['period_id' => $selectedPeriodId]) }}"
                                class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold rounded-xl transition"
@@ -270,9 +264,7 @@
                                                         <thead class="bg-slate-50/70">
                                                             <tr>
                                                                 <th class="px-5 py-2.5 text-left text-[11px] font-black text-slate-600 uppercase tracking-wider">Intitulé</th>
-                                                                <th class="px-5 py-2.5 text-left text-[11px] font-black text-slate-600 uppercase tracking-wider">Type</th>
                                                                 <th class="px-5 py-2.5 text-left text-[11px] font-black text-slate-600 uppercase tracking-wider">Date</th>
-                                                                <th class="px-5 py-2.5 text-center text-[11px] font-black text-slate-600 uppercase tracking-wider">Note Max</th>
                                                                 <th class="px-5 py-2.5 text-center text-[11px] font-black text-slate-600 uppercase tracking-wider">Notes Saisies</th>
                                                                 <th class="px-5 py-2.5 text-right text-[11px] font-black text-slate-600 uppercase tracking-wider">Actions</th>
                                                             </tr>
@@ -280,29 +272,14 @@
                                                         <tbody class="divide-y divide-slate-100 bg-white">
                                                             @foreach ($subjectEvaluations as $eval)
                                                                 @php
-                                                                    $typeMeta = [
-                                                                        'DEVOIR'      => ['label' => 'DS',          'class' => 'bg-blue-100 text-blue-800'],
-                                                                        'COMPOSITION' => ['label' => 'Composition', 'class' => 'bg-purple-100 text-purple-800'],
-                                                                        'CONTROLE'    => ['label' => 'Contrôle',    'class' => 'bg-amber-100 text-amber-800'],
-                                                                        'EXAMEN'      => ['label' => 'Examen',      'class' => 'bg-rose-100 text-rose-800'],
-                                                                    ];
-                                                                    $meta = $typeMeta[$eval->type] ?? ['label' => $eval->type, 'class' => 'bg-slate-100 text-slate-700'];
                                                                     $noteCount = $eval->grades->count();
                                                                 @endphp
                                                                 <tr class="hover:bg-purple-50/20 transition">
                                                                     <td class="px-5 py-3 text-sm font-black text-slate-900">
                                                                         {{ $eval->title }}
                                                                     </td>
-                                                                    <td class="px-5 py-3">
-                                                                        <span class="px-2.5 py-0.5 text-[11px] font-black rounded-full {{ $meta['class'] }}">
-                                                                            {{ $meta['label'] }}
-                                                                        </span>
-                                                                    </td>
                                                                     <td class="px-5 py-3 text-xs font-semibold text-slate-600 tabular-nums">
                                                                         {{ $eval->evaluation_date->format('d/m/Y') }}
-                                                                    </td>
-                                                                    <td class="px-5 py-3 text-center text-xs font-black text-slate-800 tabular-nums">
-                                                                        / {{ number_format($eval->max_score, 0) }}
                                                                     </td>
                                                                     <td class="px-5 py-3 text-center">
                                                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black
@@ -319,22 +296,34 @@
                                                                             <a href="{{ route('evaluations.show', $eval) }}"
                                                                                class="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition"
                                                                                title="Voir l'évaluation">
-                                                                                👁️
+                                                                                <span>👁️</span>
+                                                                                <span>Voir</span>
                                                                             </a>
                                                                             <a href="{{ route('evaluations.edit', $eval) }}"
                                                                                class="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 transition"
                                                                                title="Modifier">
-                                                                                ✏️
+                                                                                <span>✏️</span>
+                                                                                <span>Modifier</span>
                                                                             </a>
-                                                                            <form method="POST" action="{{ route('evaluations.destroy', $eval) }}" class="inline"
-                                                                                  data-confirm="Supprimer « {{ $eval->title }} » ? Toutes les notes seront perdues.">
-                                                                                @csrf @method('DELETE')
-                                                                                <button type="submit"
-                                                                                        class="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
-                                                                                        title="Supprimer">
-                                                                                    🗑️
+                                                                            @if ($noteCount > 0)
+                                                                                <button type="button" disabled
+                                                                                        class="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60"
+                                                                                        title="Suppression impossible : des notes sont déjà enregistrées">
+                                                                                    <span>🗑️</span>
+                                                                                    <span>Supprimer</span>
                                                                                 </button>
-                                                                            </form>
+                                                                            @else
+                                                                                <form method="POST" action="{{ route('evaluations.destroy', $eval) }}" class="inline"
+                                                                                      data-confirm="Supprimer « {{ $eval->title }} » ?">
+                                                                                    @csrf @method('DELETE')
+                                                                                    <button type="submit"
+                                                                                            class="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
+                                                                                            title="Supprimer">
+                                                                                        <span>🗑️</span>
+                                                                                        <span>Supprimer</span>
+                                                                                    </button>
+                                                                                </form>
+                                                                            @endif
                                                                         </div>
                                                                     </td>
                                                                 </tr>
@@ -563,10 +552,11 @@
                                     <select name="type" required
                                             x-model="formType" @change="onTypeChange()"
                                             class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                                        <option value="DEVOIR">Devoir Surveillé (DS)</option>
-                                        <option value="COMPOSITION">Composition</option>
-                                        <option value="CONTROLE">Contrôle</option>
-                                        <option value="EXAMEN">Examen</option>
+                                        @foreach (($activeEvaluationTypes ?? \App\Models\EvaluationType::activeCached()) as $et)
+                                            <option value="{{ $et->code }}">
+                                                {{ $et->label }} ({{ $et->short_label }} · {{ $et->bucket }})
+                                            </option>
+                                        @endforeach
                                     </select>
                                 </div>
 
@@ -597,7 +587,7 @@
                                 {{-- NOTE MAX --}}
                                 <div>
                                     <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">Note Max</label>
-                                    <input type="number" name="max_score" min="1" max="100" step="0.5" value="20" required
+                                    <input type="number" name="max_score" min="1" max="100" step="0.5" x-model="formMaxScore" required
                                            class="w-full text-sm font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500 text-center" />
                                 </div>
                             </div>
@@ -641,6 +631,7 @@
                 classes: classes || [],
                 allTeachers: allTeachers || [],
                 allPeriods: allPeriods || [],
+                formMaxScore: 20,
 
                 get selectedClass() {
                     return this.classes.find(c => String(c.id) === String(this.formClassId)) || null;
@@ -668,6 +659,7 @@
                     if (!isValid && periods.length > 0) {
                         this.formPeriodId = String(periods[0].id);
                     }
+                    this.formMaxScore = this.selectedClass?.expected_period_type === 'TRIMESTRE' ? 10 : 20;
                 },
 
                 get selectedClassName() {
@@ -838,4 +830,120 @@
         window.evaluationsManager = evaluationsManager;
     </script>
     @endpush
+    {{-- Modal Gestion des Types d'Évaluation (CRUD) --}}
+    <div x-data="{ open: false }"
+         @open-eval-types-modal.window="open = true"
+         @keydown.escape.window="open = false"
+         x-show="open" x-cloak
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+        <div @click.outside="open = false"
+             class="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="px-6 py-4 bg-gradient-to-r from-purple-950 to-indigo-950 text-white flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-black flex items-center gap-2">
+                        <span>⚙️</span>
+                        <span>Types d'Évaluation & Règles de Calcul du Bulletin</span>
+                    </h3>
+                    <p class="text-[11px] text-purple-200 font-semibold mt-0.5">
+                        Chaque type alimente soit la Moyenne de Classe (MC), soit la Note de Composition (NC).
+                    </p>
+                </div>
+                <button type="button" @click="open = false" class="text-purple-200 hover:text-white font-black text-lg px-2">✕</button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-6">
+                {{-- Liste existante --}}
+                <div class="space-y-2.5">
+                    @foreach (($evaluationTypes ?? \App\Models\EvaluationType::allCached()) as $et)
+                        <div class="p-3.5 rounded-2xl border {{ $et->is_active ? 'border-slate-200 bg-slate-50/60' : 'border-slate-200 bg-slate-100/70 opacity-60' }}">
+                            <form method="POST" action="{{ route('evaluation-types.update', $et) }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                                @csrf
+                                @method('PUT')
+                                <div class="sm:col-span-2">
+                                    <span class="text-[10px] font-mono font-black px-2 py-1 rounded-lg bg-purple-100 text-purple-900 border border-purple-200 block text-center">
+                                        {{ $et->code }}
+                                    </span>
+                                </div>
+                                <div class="sm:col-span-3">
+                                    <input type="text" name="label" value="{{ $et->label }}" required
+                                           class="w-full text-xs font-bold rounded-xl border-slate-300 focus:ring-purple-500 focus:border-purple-500" />
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <input type="text" name="short_label" value="{{ $et->short_label }}" required placeholder="Abrév."
+                                           class="w-full text-xs font-bold rounded-xl border-slate-300 focus:ring-purple-500 focus:border-purple-500" />
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <select name="bucket" class="w-full text-xs font-bold rounded-xl border-slate-300 focus:ring-purple-500 focus:border-purple-500">
+                                        <option value="MC" {{ $et->bucket === 'MC' ? 'selected' : '' }}>MC (Classe)</option>
+                                        <option value="NC" {{ $et->bucket === 'NC' ? 'selected' : '' }}>NC (Compo)</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-1">
+                                    <input type="number" name="default_coefficient" value="{{ $et->default_coefficient }}" step="0.25" min="0.25" max="20" required
+                                           title="Coefficient par défaut"
+                                           class="w-full text-xs font-bold rounded-xl border-slate-300 text-center focus:ring-purple-500 focus:border-purple-500" />
+                                </div>
+                                <div class="sm:col-span-2 flex items-center justify-end gap-1.5">
+                                    <input type="hidden" name="is_active" value="{{ $et->is_active ? '1' : '0' }}" />
+                                    <button type="submit" title="Enregistrer"
+                                            class="px-2.5 py-1.5 bg-purple-900 hover:bg-purple-800 text-amber-300 text-xs font-black rounded-xl transition">
+                                        💾
+                                    </button>
+                                    <button type="submit" form="delete-et-{{ $et->id }}" title="Supprimer ou désactiver"
+                                            class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-black rounded-xl transition">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </form>
+                            <form id="delete-et-{{ $et->id }}" method="POST" action="{{ route('evaluation-types.destroy', $et) }}" class="hidden">
+                                @csrf
+                                @method('DELETE')
+                            </form>
+                        </div>
+                    @endforeach
+                </div>
+
+                {{-- Ajouter un nouveau type --}}
+                <div class="pt-4 border-t border-slate-200">
+                    <h4 class="text-xs font-black uppercase tracking-wider text-purple-950 mb-3">➕ Ajouter un nouveau type d'évaluation</h4>
+                    <form method="POST" action="{{ route('evaluation-types.store') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                        @csrf
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Code *</label>
+                            <input type="text" name="code" required placeholder="INTERRO" pattern="[A-Za-z0-9_]+"
+                                   class="w-full text-xs font-mono font-bold uppercase rounded-xl border-purple-300 focus:ring-purple-500 focus:border-purple-500" />
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Libellé *</label>
+                            <input type="text" name="label" required placeholder="Interrogation écrite"
+                                   class="w-full text-xs font-bold rounded-xl border-purple-300 focus:ring-purple-500 focus:border-purple-500" />
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Abrév. *</label>
+                            <input type="text" name="short_label" required placeholder="IE"
+                                   class="w-full text-xs font-bold rounded-xl border-purple-300 focus:ring-purple-500 focus:border-purple-500" />
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Bloc Bulletin *</label>
+                            <select name="bucket" required class="w-full text-xs font-bold rounded-xl border-purple-300 focus:ring-purple-500 focus:border-purple-500">
+                                <option value="MC">MC (Classe)</option>
+                                <option value="NC">NC (Compo)</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Coeff *</label>
+                            <input type="number" name="default_coefficient" value="1" step="0.25" min="0.25" max="20" required
+                                   class="w-full text-xs font-bold rounded-xl border-purple-300 text-center focus:ring-purple-500 focus:border-purple-500" />
+                        </div>
+                        <div class="sm:col-span-2">
+                            <button type="submit"
+                                    class="w-full py-2 bg-purple-900 hover:bg-purple-800 text-amber-300 text-xs font-black rounded-xl shadow-xs transition">
+                                ➕ Ajouter
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
 </x-app-layout>

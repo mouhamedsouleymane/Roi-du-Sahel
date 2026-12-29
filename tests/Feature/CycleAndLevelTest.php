@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicYear;
 use App\Models\ClassSubjectCoefficient;
 use App\Models\Cycle;
+use App\Models\FeeStructure;
+use App\Models\FeeType;
 use App\Models\Level;
+use App\Models\SchoolClass;
 use App\Models\Subject;
+use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -407,5 +412,202 @@ class CycleAndLevelTest extends TestCase
     {
         $response = $this->get('/cycles');
         $response->assertRedirect('/login');
+    }
+
+    public function test_cycles_and_levels_strictly_display_only_active_year_classes(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+
+        $oldYear = AcademicYear::create([
+            'name' => '2024-2025',
+            'start_date' => '2024-10-01',
+            'end_date' => '2025-06-30',
+            'is_active' => false,
+            'is_closed' => true,
+        ]);
+        $activeYear = AcademicYear::create([
+            'name' => '2026-2027',
+            'start_date' => '2026-10-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+            'is_closed' => false,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège', 'is_active' => true]);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => '6EME', 'name' => 'Sixième', 'order_index' => 1]);
+
+        SchoolClass::create(['academic_year_id' => $oldYear->id, 'level_id' => $level->id, 'name' => '6ème Archive 2024', 'capacity' => 40]);
+        SchoolClass::create(['academic_year_id' => $activeYear->id, 'level_id' => $level->id, 'name' => '6ème Active 2026', 'capacity' => 40]);
+
+        $this->actingAs($user)->get('/cycles')
+            ->assertOk()
+            ->assertSee('1 classe(s)')
+            ->assertSee('2026-2027');
+
+        $this->actingAs($user)->get("/cycles/{$cycle->id}")
+            ->assertOk()
+            ->assertSee('6ème Active 2026')
+            ->assertDontSee('6ème Archive 2024');
+
+        $this->actingAs($user)->get("/cycles/{$cycle->id}/levels/{$level->id}")
+            ->assertOk()
+            ->assertSee('6ème Active 2026')
+            ->assertDontSee('6ème Archive 2024')
+            ->assertSee("level_id={$level->id}", false);
+    }
+
+    public function test_cycles_index_displays_cycles_in_pedagogical_order(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+
+        Cycle::create(['code' => 'LYCEE', 'name' => 'Lycée']);
+        Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège']);
+        Cycle::create(['code' => 'PRIMAIRE', 'name' => 'Primaire']);
+        Cycle::create(['code' => 'MATERNELLE', 'name' => 'Maternelle']);
+
+        $this->actingAs($user)->get('/cycles')
+            ->assertOk()
+            ->assertSeeInOrder(['Maternelle', 'Primaire', 'Collège', 'Lycée']);
+    }
+
+    public function test_level_routes_enforce_cycle_scope_bindings(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+
+        $cycleA = Cycle::create(['code' => 'MATERNELLE', 'name' => 'Maternelle']);
+        $cycleB = Cycle::create(['code' => 'LYCEE', 'name' => 'Lycée']);
+        $levelB = Level::create(['cycle_id' => $cycleB->id, 'code' => 'TLE', 'name' => 'Terminale', 'order_index' => 1]);
+
+        $this->actingAs($user)->get("/cycles/{$cycleA->id}/levels/{$levelB->id}")->assertNotFound();
+
+        $this->actingAs($user)->put("/cycles/{$cycleA->id}/levels/{$levelB->id}", [
+            'code' => 'TLE',
+            'name' => 'Hack',
+            'order_index' => 1,
+        ])->assertNotFound();
+
+        $this->actingAs($user)->delete("/cycles/{$cycleA->id}/levels/{$levelB->id}")->assertNotFound();
+
+        $this->assertDatabaseHas('levels', ['id' => $levelB->id, 'name' => 'Terminale']);
+    }
+
+    public function test_cycle_validates_schedule_times_color_and_normalizes_code(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+
+        // Heure de fin avant heure de début et couleur invalide
+        $this->actingAs($user)->post('/cycles', [
+            'code' => 'lycee',
+            'name' => 'Lycée',
+            'start_time' => '14:00',
+            'end_time' => '08:00',
+            'uniform_tshirt_color' => 'Rose',
+        ])->assertSessionHasErrors(['end_time', 'uniform_tshirt_color']);
+
+        // Code en minuscule normalisé en majuscule
+        $this->actingAs($user)->post('/cycles', [
+            'code' => ' lycee ',
+            'name' => 'Lycée',
+            'start_time' => '08:00',
+            'end_time' => '13:30',
+            'uniform_tshirt_color' => 'Jaune',
+        ])->assertRedirect(route('cycles.index'));
+
+        $this->assertDatabaseHas('cycles', ['code' => 'LYCEE', 'uniform_tshirt_color' => 'Jaune']);
+    }
+
+    public function test_cycle_cannot_be_deactivated_if_it_has_active_year_classes(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+        $activeYear = AcademicYear::create([
+            'name' => '2026-2027',
+            'start_date' => '2026-10-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège', 'is_active' => true]);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => '6EME', 'name' => 'Sixième', 'order_index' => 1]);
+        SchoolClass::create(['academic_year_id' => $activeYear->id, 'level_id' => $level->id, 'name' => '6ème A', 'capacity' => 40]);
+
+        $this->actingAs($user)->patch("/cycles/{$cycle->id}/toggle-active")
+            ->assertRedirect(route('cycles.index'))
+            ->assertSessionHas('error');
+
+        $this->assertTrue($cycle->fresh()->is_active);
+    }
+
+    public function test_level_can_be_updated_and_cannot_be_deleted_if_linked_to_fee_structures_or_teachers(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+        $year = AcademicYear::create([
+            'name' => '2026-2027',
+            'start_date' => '2026-10-01',
+            'end_date' => '2027-06-30',
+            'is_active' => true,
+        ]);
+
+        $cycle = Cycle::create(['code' => 'PRIMAIRE', 'name' => 'Primaire']);
+        $level = Level::create(['cycle_id' => $cycle->id, 'code' => 'CI', 'name' => 'Cours Initiation', 'order_index' => 1]);
+
+        // Mise à jour du niveau sans order_index avec normalisation du code
+        $this->actingAs($user)->put("/cycles/{$cycle->id}/levels/{$level->id}", [
+            'code' => ' ci ',
+            'name' => 'Cours d\'Initiation',
+        ])->assertRedirect(route('cycles.show', $cycle));
+
+        $this->assertDatabaseHas('levels', ['id' => $level->id, 'code' => 'CI', 'name' => 'Cours d\'Initiation', 'order_index' => 1]);
+
+        // Ajout d'un nouveau niveau sans order_index -> calcul automatique en coulisses
+        $this->actingAs($user)->post("/cycles/{$cycle->id}/levels", [
+            'code' => 'cp',
+            'name' => 'Cours Préparatoire',
+        ])->assertRedirect(route('cycles.show', $cycle));
+
+        $this->assertDatabaseHas('levels', ['cycle_id' => $cycle->id, 'code' => 'CP', 'order_index' => 2]);
+
+        // Le champ order_index n'est plus exposé dans les vues
+        $this->actingAs($user)->get("/cycles/{$cycle->id}")
+            ->assertOk()
+            ->assertDontSee('name="order_index"', false);
+
+        // Blocage si rattaché à une grille tarifaire
+        $feeType = FeeType::create(['code' => 'SCOLARITE', 'name' => 'Scolarité', 'is_active' => true]);
+        $feeStructure = FeeStructure::create([
+            'fee_type_id' => $feeType->id,
+            'academic_year_id' => $year->id,
+            'cycle_id' => $cycle->id,
+            'level_id' => $level->id,
+            'amount' => 50000,
+        ]);
+
+        $this->actingAs($user)->delete("/cycles/{$cycle->id}/levels/{$level->id}")
+            ->assertRedirect(route('cycles.show', $cycle))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('levels', ['id' => $level->id]);
+
+        $feeStructure->delete();
+
+        // Blocage si rattaché à un enseignant
+        /** @var User $teacherUser */
+        $teacherUser = User::factory()->create();
+        $teacher = Teacher::create([
+            'user_id' => $teacherUser->id,
+            'matricule' => 'ENS-LVL-01',
+            'speciality' => 'Primaire',
+            'status' => 'ACTIF',
+        ]);
+        $level->teachers()->attach($teacher->id);
+
+        $this->actingAs($user)->delete("/cycles/{$cycle->id}/levels/{$level->id}")
+            ->assertRedirect(route('cycles.show', $cycle))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('levels', ['id' => $level->id]);
     }
 }

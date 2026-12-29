@@ -64,9 +64,14 @@ Route::prefix('v1')->group(function () {
         // Saisie des évaluations et notes
         Route::get('/evaluations/options', [SchoolApiController::class, 'evaluationOptions'])->name('api.v1.evaluations.options');
         Route::post('/evaluations/record', [SchoolApiController::class, 'recordEvaluationWithGrades'])->name('api.v1.evaluations.record');
+        Route::get('/evaluations/{id}', [SchoolApiController::class, 'evaluationDetails'])->name('api.v1.evaluations.details');
+        Route::post('/evaluations/{id}/grades', [SchoolApiController::class, 'updateEvaluationGrades'])->name('api.v1.evaluations.grades.update');
 
         // Finances & Scolarité
         Route::get('/finances', [SchoolApiController::class, 'finances'])->name('api.v1.finances');
+
+        // Discipline & Signalement
+        Route::post('/discipline/report', [SchoolApiController::class, 'reportDiscipline'])->name('api.v1.discipline.report');
 
         // Messagerie interne & Notifications (Web <-> Mobile)
         Route::get('/messages', [SchoolApiController::class, 'messages'])->name('api.v1.messages.index');

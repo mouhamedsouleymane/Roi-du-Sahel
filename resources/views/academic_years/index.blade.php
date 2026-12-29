@@ -13,17 +13,7 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-6">
 
-            @if(session('status'))
-                <div class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm font-semibold">
-                    {{ session('status') }}
-                </div>
-            @endif
 
-            @if(session('error'))
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm font-semibold">
-                    {{ session('error') }}
-                </div>
-            @endif
 
             <div class="bg-white shadow-xl rounded-3xl overflow-hidden border border-slate-200/80">
                 <div class="overflow-x-auto">
@@ -73,15 +63,34 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-right">
                                         <div class="flex items-center justify-end gap-2">
+                                            @if (! $year->is_active)
+                                                @if (\App\Models\AcademicYear::getActive()?->id === $year->id)
+                                                    <span class="text-xs font-black px-3 py-1.5 rounded-lg bg-purple-900 text-amber-300">
+                                                        📂 En consultation
+                                                    </span>
+                                                @else
+                                                    <form method="POST" action="{{ route('academic-years.switch-view') }}" class="inline">
+                                                        @csrf
+                                                        <input type="hidden" name="academic_year_id" value="{{ $year->id }}">
+                                                        <button type="submit"
+                                                            class="text-xs font-bold px-3 py-1.5 rounded-lg bg-purple-50 text-purple-900 hover:bg-purple-100 border border-purple-200 transition cursor-pointer"
+                                                            title="Consulter tous les modules de cette année sans changer l'année active">
+                                                            📂 Consulter
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                            @endif
                                             <a href="{{ route('academic-years.show', $year) }}"
                                                class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
                                                 👁️ Voir
                                             </a>
-                                            <a href="{{ route('academic-years.edit', $year) }}"
-                                               class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition">
-                                                ✏️ Modifier
-                                            </a>
-                                            @if(! $year->is_active)
+                                            @if(! $year->is_closed)
+                                                <a href="{{ route('academic-years.edit', $year) }}"
+                                                   class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition">
+                                                    ✏️ Modifier
+                                                </a>
+                                            @endif
+                                            @if(! $year->is_active && ! $year->is_closed)
                                                 <form method="POST" action="{{ route('academic-years.activate', $year) }}" class="inline">
                                                     @csrf @method('PATCH')
                                                     <button type="submit" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition">
@@ -117,8 +126,15 @@
                                                 </button>
                                             @endif
                                             @if(! $year->is_active)
-                                                @if($year->hasEnded())
-                                                    <form method="POST" action="{{ route('academic-years.destroy', $year) }}" class="inline">
+                                                @if($year->is_closed)
+                                                    <button type="button" disabled
+                                                            title="Impossible de supprimer : année scolaire clôturée (archive officielle)"
+                                                            class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed">
+                                                        <span>🗑️</span> Supprimer
+                                                    </button>
+                                                @elseif($year->hasEnded())
+                                                    <form method="POST" action="{{ route('academic-years.destroy', $year) }}" class="inline"
+                                                          data-confirm="Confirmer la suppression définitive de l'année scolaire {{ $year->name }} ?">
                                                         @csrf @method('DELETE')
                                                         <button type="submit" class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 transition">
                                                             <span>🗑️</span> Supprimer

@@ -15,6 +15,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Teacher;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -42,7 +43,8 @@ class DashboardController extends Controller
         $activeYearId = $activeYear?->id ?? 0;
 
         // ── KPIs principaux Scolarité ─────────────────────────────────────
-        $totalStudents = Student::count();
+        $activeStudentsScope = fn ($q) => $q->when($activeYearId, fn ($sq) => $sq->whereHas('enrollments', fn ($eq) => $eq->where('academic_year_id', $activeYearId)->where('status', 'VALIDE')));
+        $totalStudents = Student::tap($activeStudentsScope)->count();
         $totalTeachers = Teacher::where('status', 'ACTIF')->count();
         $totalClasses = SchoolClass::where('academic_year_id', $activeYearId)->count();
         $totalEnrolled = Enrollment::where('academic_year_id', $activeYearId)
@@ -61,7 +63,8 @@ class DashboardController extends Controller
             ->get();
 
         // ── Répartition Filles/Garçons ────────────────────────────────────
-        $genderStats = Student::selectRaw('gender, COUNT(*) as total')
+        $genderStats = Student::tap($activeStudentsScope)
+            ->selectRaw('gender, COUNT(*) as total')
             ->groupBy('gender')
             ->pluck('total', 'gender');
 
@@ -76,9 +79,10 @@ class DashboardController extends Controller
             ->count();
 
         // ── Classes avec taux de remplissage ──────────────────────────────
-        $classesOverview = SchoolClass::with(['level.cycle', 'enrollments' => function ($q) {
-            $q->where('status', 'VALIDE');
-        }])
+        $classesOverview = SchoolClass::with(['level.cycle'])
+            ->withCount(['enrollments as enrolled_count' => function ($q) {
+                $q->where('status', 'VALIDE');
+            }])
             ->where('academic_year_id', $activeYearId)
             ->get()
             ->map(function ($class) {
@@ -86,7 +90,7 @@ class DashboardController extends Controller
                     'name' => $class->name,
                     'cycle' => $class->level->cycle->name,
                     'capacity' => $class->capacity ?? 40,
-                    'enrolled' => $class->enrollments->count(),
+                    'enrolled' => $class->enrolled_count,
                 ];
             });
 
@@ -99,8 +103,11 @@ class DashboardController extends Controller
             ->get();
 
         // ── Bilan Financier Consolidé (Recettes vs Dépenses vs Trésorerie) ─
-        $totalRevenueDue = (float) Invoice::where('academic_year_id', $activeYearId)->sum('amount_due');
-        $totalRevenuePaid = (float) Invoice::where('academic_year_id', $activeYearId)->sum('amount_paid');
+        $invoiceTotals = Invoice::where('academic_year_id', $activeYearId)
+            ->selectRaw('COALESCE(SUM(amount_due), 0) as total_due, COALESCE(SUM(amount_paid), 0) as total_paid')
+            ->first();
+        $totalRevenueDue = (float) ($invoiceTotals->total_due ?? 0);
+        $totalRevenuePaid = (float) ($invoiceTotals->total_paid ?? 0);
         $totalUnpaid = max(0, $totalRevenueDue - $totalRevenuePaid);
         $totalExpenses = (float) Expense::where('academic_year_id', $activeYearId)->sum('amount');
         $netCashBalance = $totalRevenuePaid - $totalExpenses;

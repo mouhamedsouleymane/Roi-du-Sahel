@@ -26,6 +26,21 @@ use Illuminate\Support\Facades\Schema;
 class DashboardApiController extends Controller
 {
     /**
+     * Chronological day order for weekly schedule sorting.
+     *
+     * @var array<string, int>
+     */
+    private const DAY_ORDER = [
+        'LUNDI' => 1,
+        'MARDI' => 2,
+        'MERCREDI' => 3,
+        'JEUDI' => 4,
+        'VENDREDI' => 5,
+        'SAMEDI' => 6,
+        'DIMANCHE' => 7,
+    ];
+
+    /**
      * Données réelles du tableau de bord selon le rôle et les permissions de l'utilisateur connecté.
      */
     public function index(Request $request): JsonResponse
@@ -40,36 +55,28 @@ class DashboardApiController extends Controller
         $adminRoles = ['Super Admin', 'Admin', 'Administrateur', 'Directeur', 'Censeur', 'Surveillant Général', 'Comptable', 'Caissier', 'Secrétaire', 'Fondatrice'];
         if ($user->hasRole($adminRoles) || (! $user->teacher && ! $user->guardian && ! $user->student)) {
             $data = Cache::remember('admin_dashboard_stats_'.$activeYearId, 30, function () use ($activeYear, $activeYearId) {
-                $totalStudents = Student::where('status', 'ACTIF')->count();
-                if ($totalStudents === 0) {
-                    $totalStudents = Student::count();
-                }
+                $totalStudents = Enrollment::where('academic_year_id', $activeYearId)
+                    ->where('status', 'VALIDE')
+                    ->distinct('student_id')
+                    ->count('student_id');
 
                 $totalClasses = SchoolClass::where('academic_year_id', $activeYearId)->count();
-                if ($totalClasses === 0) {
-                    $totalClasses = SchoolClass::count();
-                }
 
                 $totalTeachers = Teacher::where('status', 'ACTIF')->count();
-                if ($totalTeachers === 0) {
-                    $totalTeachers = Teacher::count();
-                }
 
-                // Calcul financier 100% réel depuis la base de données
+                // Calcul financier 100% réel sur l'année active uniquement
                 $totalInvoiced = (float) Invoice::where('academic_year_id', $activeYearId)->sum('amount_due');
-                if ($totalInvoiced === 0.0) {
-                    $totalInvoiced = (float) Invoice::sum('amount_due');
-                }
 
-                $totalPaid = (float) Payment::sum('amount');
+                $totalPaid = (float) Payment::whereHas('invoice', fn ($q) => $q->where('academic_year_id', $activeYearId))->sum('amount');
                 if ($totalPaid === 0.0) {
-                    $totalPaid = (float) Invoice::sum('amount_paid');
+                    $totalPaid = (float) Invoice::where('academic_year_id', $activeYearId)->sum('amount_paid');
                 }
 
                 $recoveryRate = $totalInvoiced > 0 ? round(($totalPaid / $totalInvoiced) * 100, 1) : 0.0;
 
-                // Dernières évaluations enregistrées dans l'établissement
+                // Dernières évaluations enregistrées sur l'année active uniquement
                 $recentEvaluations = Evaluation::with(['schoolClass', 'subject', 'teacher.user'])
+                    ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                     ->latest('evaluation_date')
                     ->take(5)
                     ->get()
@@ -79,7 +86,8 @@ class DashboardApiController extends Controller
                         'subject' => $e->subject?->name ?? 'Matière',
                         'class' => $e->schoolClass?->name ?? 'Classe',
                         'date' => $e->evaluation_date?->format('d/m/Y'),
-                    ]);
+                    ])
+                    ->all();
 
                 return [
                     'success' => true,
@@ -116,18 +124,24 @@ class DashboardApiController extends Controller
                 ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->get();
 
-            // Cours programmés pour cet enseignant
+            // Cours programmés pour cet enseignant (tri chronologique strict LUNDI -> SAMEDI)
             $schedules = Schedule::with(['schoolClass.level.cycle', 'subject'])
                 ->where('teacher_id', $teacher->id)
                 ->when($activeYearId, fn ($q) => $q->where('academic_year_id', $activeYearId))
-                ->orderBy('day_of_week')
                 ->orderBy('start_time')
-                ->get();
+                ->get()
+                ->sortBy(fn ($s) => (self::DAY_ORDER[strtoupper(trim((string) $s->day_of_week))] ?? 9).'-'.$s->start_time)
+                ->values();
 
             $assignedClasses = $assignments->pluck('schoolClass')
                 ->merge($schedules->pluck('schoolClass'))
                 ->filter()
                 ->unique('id')
+                ->sortBy(fn ($c) => [
+                    $c->level?->cycle?->pedagogicalOrder() ?? 99,
+                    $c->level?->order_index ?? 999,
+                    $c->name,
+                ])
                 ->values();
 
             $assignedSubjects = $assignments->pluck('subject')
@@ -199,7 +213,7 @@ class DashboardApiController extends Controller
                     'class_id' => $s->class_id,
                     'class' => $s->schoolClass?->name ?? 'Classe',
                     'cycle' => $s->schoolClass?->level?->cycle?->name ?? '',
-                    'room' => $s->room_number ?? $s->schoolClass?->room_number ?? 'Salle N/A',
+                    'room' => null,
                     'is_current' => $isCurrent,
                     'time_status' => $timeStatus,
                 ];
@@ -210,17 +224,19 @@ class DashboardApiController extends Controller
                 ->values()
                 ->map($formatCourse);
 
-            // Présences saisies aujourd'hui par l'enseignant
+            // Présences saisies aujourd'hui par l'enseignant (année active)
             $todayAttendances = Attendance::where('teacher_id', $teacher->id)
+                ->where('academic_year_id', $activeYearId)
                 ->whereDate('attendance_date', now()->toDateString())
                 ->get();
 
             $todayAbsentsCount = $todayAttendances->where('status', 'ABSENT')->count();
             $todayLatesCount = $todayAttendances->whereIn('status', ['RETARD', 'EN_RETARD'])->count();
 
-            // Évaluations saisies par l'enseignant
+            // Évaluations saisies par l'enseignant sur l'année active uniquement
             $evaluationsQuery = Evaluation::with(['schoolClass', 'subject', 'period', 'grades'])
-                ->where('teacher_id', $teacher->id);
+                ->where('teacher_id', $teacher->id)
+                ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId));
 
             $evaluationsCount = (clone $evaluationsQuery)->count();
             $recentEvaluations = $evaluationsQuery
@@ -290,7 +306,7 @@ class DashboardApiController extends Controller
                         'name' => $c->name,
                         'cycle' => $c->level?->cycle?->name ?? 'Cycle',
                         'level' => $c->level?->name ?? 'Général',
-                        'room' => $c->room_number ?? 'Salle N/A',
+                        'room' => null,
                         'students_count' => (int) ($studentsCountsByClass[$c->id] ?? 0),
                         'subjects' => $classSubjects,
                     ];
@@ -312,7 +328,12 @@ class DashboardApiController extends Controller
             }
 
             $children = $guardian->students()
-                ->with(['enrollments.schoolClass.level.cycle', 'attendances', 'grades.evaluation', 'invoices'])
+                ->with([
+                    'enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle'),
+                    'attendances' => fn ($q) => $q->where('academic_year_id', $activeYearId),
+                    'grades' => fn ($q) => $q->whereHas('evaluation.period', fn ($pq) => $pq->where('academic_year_id', $activeYearId))->with('evaluation'),
+                    'invoices' => fn ($q) => $q->where('academic_year_id', $activeYearId),
+                ])
                 ->get();
 
             if ($children->isEmpty()) {
@@ -353,10 +374,11 @@ class DashboardApiController extends Controller
                     $level = $schoolClass?->level;
                     $cycle = $level?->cycle;
 
-                    // Moyenne réelle calculée depuis les notes en base
+                    // Moyenne réelle calculée depuis les notes de l'année active
+                    $scale = (int) ($schoolClass?->defaultMaxScore() ?? 20);
                     $validGrades = $st->grades->whereNotNull('score');
                     $avgScore = $validGrades->avg('score');
-                    $avgFormatted = $avgScore !== null ? number_format($avgScore, 2).' / 20' : 'En attente';
+                    $avgFormatted = $avgScore !== null ? number_format($avgScore, 2)." / {$scale}" : 'En attente';
                     $avgShort = $avgScore !== null ? str_replace('.', ',', number_format($avgScore, 1)) : '-';
 
                     // Absences & retards réels depuis la base
@@ -427,17 +449,26 @@ class DashboardApiController extends Controller
             return response()->json(['success' => false, 'message' => 'Profil élève introuvable.'], 404);
         }
 
-        $enrollment = $student->enrollments()->with('schoolClass')->latest()->first();
+        $enrollment = $student->enrollments()
+            ->where('academic_year_id', $activeYearId)
+            ->with('schoolClass.level.cycle')
+            ->latest()
+            ->first();
         $classId = $enrollment?->class_id;
+        $studentScale = (int) ($enrollment?->schoolClass?->defaultMaxScore() ?? 20);
 
-        // Moyenne réelle de l'élève
-        $studentAvg = $student->grades()->whereNotNull('score')->avg('score');
-        $studentAvgFormatted = $studentAvg !== null ? number_format($studentAvg, 2).' / 20' : 'En attente';
+        // Moyenne réelle de l'élève sur l'année active
+        $studentAvg = $student->grades()
+            ->whereHas('evaluation.period', fn ($q) => $q->where('academic_year_id', $activeYearId))
+            ->whereNotNull('score')
+            ->avg('score');
+        $studentAvgFormatted = $studentAvg !== null ? number_format($studentAvg, 2)." / {$studentScale}" : 'En attente';
 
-        // Rang réel dans sa classe
+        // Rang réel dans sa classe (année active)
         $rankFormatted = 'N/A';
         if ($classId && $studentAvg !== null) {
-            $classmatesAverages = Grade::whereHas('student.enrollments', fn ($q) => $q->where('class_id', $classId))
+            $classmatesAverages = Grade::whereHas('student.enrollments', fn ($q) => $q->where('class_id', $classId)->where('academic_year_id', $activeYearId))
+                ->whereHas('evaluation.period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->whereNotNull('score')
                 ->selectRaw('student_id, AVG(score) as avg_score')
                 ->groupBy('student_id')
@@ -452,9 +483,14 @@ class DashboardApiController extends Controller
             }
         }
 
-        // Assiduité réelle
-        $totalSessions = Attendance::where('student_id', $student->id)->count();
-        $absentSessions = Attendance::where('student_id', $student->id)->where('status', 'ABSENT')->count();
+        // Assiduité réelle (année active)
+        $totalSessions = Attendance::where('student_id', $student->id)
+            ->where('academic_year_id', $activeYearId)
+            ->count();
+        $absentSessions = Attendance::where('student_id', $student->id)
+            ->where('academic_year_id', $activeYearId)
+            ->where('status', 'ABSENT')
+            ->count();
         $attendanceRate = $totalSessions > 0
             ? round((($totalSessions - $absentSessions) / $totalSessions) * 100, 1).' %'
             : '100 %';
@@ -495,10 +531,15 @@ class DashboardApiController extends Controller
         if ($user->teacher) {
             $query->where('teacher_id', $user->teacher->id);
         } elseif ($user->student) {
-            $classId = $user->student->enrollments()->latest()->value('class_id');
-            $query->where('class_id', $classId);
+            $classId = $user->student->enrollments()
+                ->where('academic_year_id', $activeYearId)
+                ->latest()
+                ->value('class_id');
+            $query->where('class_id', $classId ?? 0);
         } elseif ($user->guardian) {
-            $children = $user->guardian->students()->with(['enrollments.schoolClass.level.cycle'])->get();
+            $children = $user->guardian->students()
+                ->with(['enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle')])
+                ->get();
             $childrenList = $children->map(function ($st) {
                 $schoolClass = $st->enrollments->last()?->schoolClass;
 
@@ -516,19 +557,25 @@ class DashboardApiController extends Controller
             $requestedStudentId = $request->query('student_id') ? (int) $request->query('student_id') : null;
 
             if ($requestedStudentId && in_array($requestedStudentId, $allowedStudentIds, true)) {
-                $classId = Enrollment::where('student_id', $requestedStudentId)->latest()->value('class_id');
+                $classId = Enrollment::where('student_id', $requestedStudentId)
+                    ->where('academic_year_id', $activeYearId)
+                    ->latest()
+                    ->value('class_id');
                 $query->where('class_id', $classId ?? 0);
             } else {
-                $classIds = Enrollment::whereIn('student_id', $allowedStudentIds)->pluck('class_id');
+                $classIds = Enrollment::whereIn('student_id', $allowedStudentIds)
+                    ->where('academic_year_id', $activeYearId)
+                    ->pluck('class_id');
                 $query->whereIn('class_id', $classIds);
             }
         } elseif ($request->query('class_id')) {
             $query->where('class_id', (int) $request->query('class_id'));
         }
 
-        $schedules = $query->orderBy('day_of_week')
-            ->orderBy('start_time')
+        $schedules = $query->orderBy('start_time')
             ->get()
+            ->sortBy(fn ($s) => (self::DAY_ORDER[strtoupper(trim((string) $s->day_of_week))] ?? 9).'-'.$s->start_time)
+            ->values()
             ->map(fn ($s) => [
                 'id' => $s->id,
                 'day_of_week' => ucfirst(strtolower($s->day_of_week)),
@@ -539,7 +586,7 @@ class DashboardApiController extends Controller
                 'teacher_name' => $s->teacher?->user?->name ?? 'Enseignant',
                 'start_time' => substr($s->start_time, 0, 5),
                 'end_time' => substr($s->end_time, 0, 5),
-                'room' => $s->room_number ?? $s->schoolClass?->room_number ?? 'Salle N/A',
+                'room' => null,
             ]);
 
         return response()->json([
@@ -555,12 +602,15 @@ class DashboardApiController extends Controller
     public function grades(Request $request): JsonResponse
     {
         $user = $request->user();
+        $activeYear = AcademicYear::getActive();
+        $activeYearId = $activeYear?->id ?? 0;
 
-        // 1. Si élève connecté : renvoyer ses vraies notes obtenues depuis la table grades
+        // 1. Si élève connecté : renvoyer ses vraies notes de l'année active uniquement
         if ($user->student) {
             $student = $user->student;
             $rawGrades = Grade::with(['evaluation.subject', 'evaluation.period', 'evaluation.schoolClass'])
                 ->where('student_id', $student->id)
+                ->whereHas('evaluation.period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->whereNotNull('score')
                 ->latest()
                 ->take(30)
@@ -602,9 +652,11 @@ class DashboardApiController extends Controller
             ]);
         }
 
-        // 2. Si parent connecté : renvoyer les notes réelles de ses enfants (filtrable par enfant)
+        // 2. Si parent connecté : renvoyer les notes réelles de ses enfants sur l'année active uniquement
         if ($user->guardian) {
-            $children = $user->guardian->students()->with(['enrollments.schoolClass.level.cycle'])->get();
+            $children = $user->guardian->students()
+                ->with(['enrollments' => fn ($q) => $q->where('academic_year_id', $activeYearId)->with('schoolClass.level.cycle')])
+                ->get();
             $childrenList = $children->map(function ($st) {
                 $schoolClass = $st->enrollments->last()?->schoolClass;
 
@@ -625,6 +677,7 @@ class DashboardApiController extends Controller
 
             $rawGrades = Grade::with(['student', 'evaluation.subject', 'evaluation.period', 'evaluation.schoolClass'])
                 ->whereIn('student_id', $studentIds)
+                ->whereHas('evaluation.period', fn ($q) => $q->where('academic_year_id', $activeYearId))
                 ->whereNotNull('score')
                 ->latest()
                 ->take(40)
@@ -668,16 +721,16 @@ class DashboardApiController extends Controller
             ]);
         }
 
-        // 3. Si enseignant ou administrateur connecté : renvoyer les évaluations de ses cours avec statistiques
-        $query = Evaluation::with(['schoolClass.level.cycle', 'subject', 'period', 'grades']);
+        // 3. Si enseignant ou administrateur connecté : renvoyer les évaluations de l'année active uniquement
+        $query = Evaluation::with(['schoolClass.level.cycle', 'subject', 'period', 'grades'])
+            ->whereHas('period', fn ($q) => $q->where('academic_year_id', $activeYearId));
         $assignedClassesList = [];
 
         if ($user->teacher) {
             $query->where('teacher_id', $user->teacher->id);
-            $activeYear = AcademicYear::getActive();
             $assignedClassesList = TeacherAssignment::with('schoolClass.level.cycle')
                 ->where('teacher_id', $user->teacher->id)
-                ->when($activeYear?->id, fn ($q) => $q->where('academic_year_id', $activeYear->id))
+                ->where('academic_year_id', $activeYearId)
                 ->get()
                 ->pluck('schoolClass')
                 ->filter()

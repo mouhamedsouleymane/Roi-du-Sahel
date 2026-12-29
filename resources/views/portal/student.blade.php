@@ -84,11 +84,14 @@
                                                 @if ($grade->is_absent)
                                                     <span class="px-2.5 py-0.5 text-xs font-black rounded-full bg-red-100 text-red-700">Absent</span>
                                                 @else
-                                                    @php $score = (float)$grade->score; @endphp
-                                                    <span class="text-base font-black {{ $score >= 10 ? 'text-emerald-700' : 'text-red-700' }}">
+                                                    @php
+                                                        $score = (float)$grade->score;
+                                                        $maxScore = (float)($grade->evaluation->max_score ?? 20);
+                                                    @endphp
+                                                    <span class="text-base font-black {{ $score >= ($maxScore / 2) ? 'text-emerald-700' : 'text-red-700' }}">
                                                         {{ number_format($score, 2) }}
                                                     </span>
-                                                    <span class="text-xs text-slate-400">/ {{ number_format($grade->evaluation->max_score, 0) }}</span>
+                                                    <span class="text-xs text-slate-400">/ {{ number_format($maxScore, 0) }}</span>
                                                 @endif
                                             </td>
                                             <td class="px-4 py-3.5 text-center text-xs font-bold text-slate-500">
@@ -121,9 +124,12 @@
                                         <div class="text-xs text-slate-500 font-semibold">Rang : {{ $rc->rank }}/{{ $rc->total_students }}</div>
                                     </div>
                                     <div class="text-right">
-                                        @php $avg = (float)$rc->general_average; @endphp
-                                        <div class="text-xl font-black {{ $avg >= 10 ? 'text-emerald-700' : 'text-red-700' }}">
-                                            {{ number_format($avg, 2) }}/20
+                                        @php
+                                            $avg = (float)$rc->general_average;
+                                            $rcScale = $rc->period?->type === 'TRIMESTRE' ? 10 : 20;
+                                        @endphp
+                                        <div class="text-xl font-black {{ $avg >= ($rcScale / 2) ? 'text-emerald-700' : 'text-red-700' }}">
+                                            {{ number_format($avg, 2) }}/{{ $rcScale }}
                                         </div>
                                         <a href="{{ route('report-cards.show', $rc) }}" class="text-xs font-black text-purple-900 hover:underline">
                                             Voir bulletin →

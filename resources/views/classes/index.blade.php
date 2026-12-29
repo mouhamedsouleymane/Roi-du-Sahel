@@ -1,18 +1,13 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex justify-between items-center">
-            <div class="flex items-center gap-4">
+            <div class="flex items-center gap-3">
                 <h2 class="font-black text-2xl text-purple-950 leading-tight">🏫 Classes</h2>
-                <form method="GET" action="{{ route('classes.index') }}" data-no-confirm="true">
-                    <select name="academic_year_id" onchange="this.form.submit()"
-                            class="text-xs font-bold border-purple-300 rounded-xl shadow-xs focus:ring-purple-500 focus:border-purple-500">
-                        @foreach ($academicYears as $year)
-                            <option value="{{ $year->id }}" {{ $selectedYearId == $year->id ? 'selected' : '' }}>
-                                {{ $year->name }}{{ $year->is_active ? ' ✅' : '' }}
-                            </option>
-                        @endforeach
-                    </select>
-                </form>
+                @if($activeYear ?? null)
+                    <span class="px-3 py-1 rounded-full text-xs font-black bg-purple-100 text-purple-900 border border-purple-200">
+                        📅 {{ $activeYear->name }}
+                    </span>
+                @endif
             </div>
             <a href="{{ route('classes.create') }}" class="px-4 py-2 text-xs font-black bg-purple-900 hover:bg-purple-800 text-white rounded-xl transition shadow-sm">
                 ➕ Nouvelle Classe
@@ -23,16 +18,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-6">
 
-            @if(session('status'))
-                <div class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm font-semibold">
-                    {{ session('status') }}
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm font-semibold">
-                    {{ session('error') }}
-                </div>
-            @endif
 
             @forelse ($classes as $cycleName => $classList)
                 <div class="bg-white shadow-xl rounded-3xl overflow-hidden border border-slate-200/80">

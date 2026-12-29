@@ -257,4 +257,67 @@ class SchoolClassTest extends TestCase
     {
         $this->get('/classes')->assertRedirect('/login');
     }
+
+    public function test_classes_create_and_edit_forms_group_active_cycle_levels_and_include_room_number(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+        $year = $this->makeYear();
+
+        $activeCycle = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège', 'is_active' => true]);
+        $inactiveCycle = Cycle::create(['code' => 'ARCHIVE', 'name' => 'Cycle Inactif', 'is_active' => false]);
+
+        $activeLevel = Level::create(['cycle_id' => $activeCycle->id, 'code' => '6EME', 'name' => 'Sixième', 'order_index' => 1]);
+        Level::create(['cycle_id' => $inactiveCycle->id, 'code' => 'OLD', 'name' => 'Niveau Inactif', 'order_index' => 2]);
+
+        $this->actingAs($user)
+            ->get("/classes/create?level_id={$activeLevel->id}")
+            ->assertOk()
+            ->assertSee('<optgroup label="Collège">', false)
+            ->assertSee('Sixième')
+            ->assertDontSee('Niveau Inactif')
+            ->assertDontSee('name="room_number"', false)
+            ->assertDontSee('<span x-text="teacher.name', false);
+
+        $class = SchoolClass::create([
+            'academic_year_id' => $year->id,
+            'level_id' => $activeLevel->id,
+            'name' => '6ème A',
+            'capacity' => 40,
+        ]);
+
+        $this->actingAs($user)
+            ->get("/classes/{$class->id}/edit")
+            ->assertOk()
+            ->assertSee('<optgroup label="Collège">', false)
+            ->assertDontSee('name="room_number"', false);
+    }
+
+    public function test_classes_index_orders_cycles_and_levels_pedagogically(): void
+    {
+        /** @var User $user */
+        $user = User::factory()->create();
+        $year = $this->makeYear();
+
+        $college = Cycle::create(['code' => 'COLLEGE', 'name' => 'Collège', 'is_active' => true]);
+        $maternelle = Cycle::create(['code' => 'MATERNELLE', 'name' => 'Maternelle', 'is_active' => true]);
+        $primaire = Cycle::create(['code' => 'PRIMAIRE', 'name' => 'Primaire', 'is_active' => true]);
+
+        $l4 = Level::create(['cycle_id' => $college->id, 'code' => '4EME', 'name' => 'Quatrième', 'order_index' => 12]);
+        $l6 = Level::create(['cycle_id' => $college->id, 'code' => '6EME', 'name' => 'Sixième', 'order_index' => 10]);
+        $lPs = Level::create(['cycle_id' => $maternelle->id, 'code' => 'PS', 'name' => 'Petite Section', 'order_index' => 1]);
+        $lCi = Level::create(['cycle_id' => $primaire->id, 'code' => 'CI', 'name' => 'CI', 'order_index' => 4]);
+
+        // Insérés volontairement dans le désordre
+        SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $l4->id, 'name' => '4ème A', 'capacity' => 40]);
+        SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $l6->id, 'name' => '6ème B', 'capacity' => 40]);
+        SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $l6->id, 'name' => '6ème A', 'capacity' => 40]);
+        SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $lCi->id, 'name' => 'CI A', 'capacity' => 40]);
+        SchoolClass::create(['academic_year_id' => $year->id, 'level_id' => $lPs->id, 'name' => 'Petite Section A', 'capacity' => 40]);
+
+        $this->actingAs($user)
+            ->get('/classes')
+            ->assertOk()
+            ->assertSeeInOrder(['Maternelle', 'Petite Section A', 'Primaire', 'CI A', 'Collège', '6ème A', '6ème B', '4ème A']);
+    }
 }

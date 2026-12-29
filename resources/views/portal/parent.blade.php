@@ -319,9 +319,10 @@
                                         </div>
 
                                         <div class="flex items-baseline justify-between pt-2 border-t border-slate-200/70">
+                                            @php $rcScale = ($rc->period?->type === 'TRIMESTRE' || ($isTrimesterBased ?? false)) ? 10 : 20; @endphp
                                             <span class="text-xs font-extrabold text-slate-600">Moyenne Générale :</span>
-                                            <span class="text-xl font-black font-mono {{ $avg >= 10 ? 'text-emerald-700' : 'text-rose-700' }}">
-                                                {{ number_format($avg, 2, ',', ' ') }} / 20
+                                            <span class="text-xl font-black font-mono {{ $avg >= ($rcScale / 2) ? 'text-emerald-700' : 'text-rose-700' }}">
+                                                {{ number_format($avg, 2, ',', ' ') }} / {{ $rcScale }}
                                             </span>
                                         </div>
 

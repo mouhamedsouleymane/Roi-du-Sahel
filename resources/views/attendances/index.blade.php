@@ -1,7 +1,20 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex flex-wrap justify-between items-center gap-3">
-            <h2 class="font-black text-2xl text-purple-950 leading-tight">Présences & Absences</h2>
+            <div class="flex items-center gap-3">
+                @if(auth()->user()?->teacher !== null && !auth()->user()?->hasRole(['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Fondatrice']))
+                    <a href="{{ route('portal.teacher') }}" class="px-3.5 py-2 text-xs font-black bg-purple-100 text-purple-950 rounded-xl hover:bg-purple-200 transition shadow-xs flex items-center gap-1.5">
+                        <span>←</span>
+                        <span>Mon Espace Enseignant</span>
+                    </a>
+                @endif
+                <div>
+                    <h2 class="font-black text-2xl text-purple-950 leading-tight">Présences & Absences</h2>
+                    @if(auth()->user()?->teacher !== null && !auth()->user()?->hasRole(['Super Admin', 'Directeur', 'Censeur', 'Surveillant Général', 'Secrétaire', 'Fondatrice']))
+                        <p class="text-xs font-semibold text-purple-700 mt-0.5">Classes qui vous sont officiellement affectées</p>
+                    @endif
+                </div>
+            </div>
             <a href="{{ route('attendances.report') }}" class="px-4 py-2.5 text-xs font-black bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition shadow-md">
                 Bilan & Rapport
             </a>
@@ -11,14 +24,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full sm:px-6 lg:px-8 space-y-10 animate-fade-in-up">
 
-            @if (session('status'))
-                <div class="bg-emerald-100 border border-emerald-400 text-emerald-800 px-4 py-3 rounded-2xl">
-                    <strong>Succès !</strong> {{ session('status') }}
-                </div>
-            @endif
-            @if (session('error'))
-                <div class="bg-red-100 border border-red-400 text-red-800 px-4 py-3 rounded-2xl">{{ session('error') }}</div>
-            @endif
 
             {{-- Hero banner --}}
             <div class="relative bg-purple-950 rounded-3xl overflow-hidden px-8 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">

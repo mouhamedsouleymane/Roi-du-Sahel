@@ -42,7 +42,7 @@
             'duration' => 5000,
         ];
     }
-    if ($errors->any() && !session('error')) {
+    if ($errors->any() && !session('error') && !($errors->has('conflict') && $errors->count() === 1)) {
         $initialToasts[] = [
             'id' => 'toast_' . uniqid(),
             'type' => 'error',

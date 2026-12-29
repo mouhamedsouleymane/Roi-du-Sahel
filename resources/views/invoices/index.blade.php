@@ -7,7 +7,7 @@
                     <span>Factures & Gestion Comptable</span>
                 </h2>
                 <p class="text-xs font-bold text-slate-500 mt-1">
-                    Année scolaire active : <span class="text-purple-950 font-extrabold">{{ $activeYear?->name ?? 'Non définie' }}</span> • Regroupement par type de frais et classe
+                    {{ \App\Models\AcademicYear::isViewingArchive() ? 'Année consultée (Archive)' : 'Année scolaire active' }} : <span class="text-purple-950 font-extrabold">{{ $activeYear?->name ?? 'Non définie' }}</span> • Regroupement par type de frais et classe
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -26,12 +26,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-6 animate-fade-in-up">
 
-            @if (session('status'))
-                <div class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-sm font-bold flex items-center gap-3 shadow-xs">
-                    <span class="text-lg">✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             {{-- 4 Cartes KPIs Financiers --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -149,9 +143,6 @@
 
                     <!-- Actions -->
                     <div class="sm:col-span-2 lg:col-span-6 flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                        <button type="submit" class="px-6 py-2.5 bg-purple-900 hover:bg-purple-800 text-amber-300 text-xs font-black uppercase tracking-wider rounded-2xl shadow-md transition">
-                            🔍 Filtrer les Factures
-                        </button>
                         @if ($search || $status || $feeTypeId || $cycleId || $classId)
                             <a href="{{ route('invoices.index') }}" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-2xl transition" title="Réinitialiser">
                                 Réinitialiser ✕

@@ -27,14 +27,6 @@
     <div class="py-8 bg-gradient-to-b from-slate-50 via-purple-50/20 to-slate-100 min-h-screen">
         <div class="w-full px-4 sm:px-6 lg:px-8 space-y-8 animate-fade-in-up">
 
-            {{-- Notifications --}}
-            @if (session('status'))
-                <div
-                    class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-bold flex items-center gap-2 shadow-xs">
-                    <span>✅</span>
-                    <span>{{ session('status') }}</span>
-                </div>
-            @endif
 
             @if ($errors->any())
                 <div
@@ -177,10 +169,6 @@
 
                     <!-- Boutons -->
                     <div class="flex items-center gap-2">
-                        <button type="submit"
-                            class="w-full py-3 px-4 bg-purple-900 hover:bg-purple-800 text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-md transition">
-                            Filtrer
-                        </button>
                         @if (request()->hasAny(['search', 'cycle_id', 'class_id', 'teacher_id', 'subject_id']))
                             <a href="{{ route('assignments.index') }}"
                                 class="py-3 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl transition font-bold text-xs flex items-center justify-center"

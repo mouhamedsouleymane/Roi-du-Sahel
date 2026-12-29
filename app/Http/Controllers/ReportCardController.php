@@ -106,9 +106,15 @@ class ReportCardController extends Controller
             return [$levelName => $classGroup->sortKeys()];
         });
 
+        $isPassingReportCard = static function (ReportCard $rc): bool {
+            $scale = $rc->schoolClass?->defaultMaxScore() ?? ($rc->period?->type === 'TRIMESTRE' ? 10.0 : 20.0);
+
+            return (float) $rc->general_average >= ($scale / 2.0);
+        };
+
         // Global stats for the header
         $totalBulletins = $allReportCards->count();
-        $totalSuccess = $allReportCards->filter(fn ($rc) => (float) $rc->general_average >= 10)->count();
+        $totalSuccess = $allReportCards->filter($isPassingReportCard)->count();
         $overallAvg = $totalBulletins > 0
             ? round($allReportCards->avg(fn ($rc) => (float) $rc->general_average), 2)
             : null;
@@ -121,7 +127,7 @@ class ReportCardController extends Controller
             $cycleStats[$c->code] = [
                 'count' => $cycleCount,
                 'avg' => $cycleCount > 0 ? round($cycleCards->avg(fn ($rc) => (float) $rc->general_average), 2) : 0,
-                'success' => $cycleCards->filter(fn ($rc) => (float) $rc->general_average >= 10)->count(),
+                'success' => $cycleCards->filter($isPassingReportCard)->count(),
             ];
         }
 
@@ -157,7 +163,14 @@ class ReportCardController extends Controller
         ]);
 
         $schoolClass = SchoolClass::with('level.cycle')->findOrFail($validated['class_id']);
-        $period = Period::findOrFail($validated['period_id']);
+        $period = Period::with('academicYear')->findOrFail($validated['period_id']);
+
+        if ($period->is_closed || $period->academicYear?->is_closed) {
+            return redirect()->route('report-cards.index', [
+                'class_id' => $validated['class_id'],
+                'period_id' => $validated['period_id'],
+            ])->with('error', "La période {$period->name} est clôturée : les bulletins officiels sont figés et ne peuvent pas être recalculés.");
+        }
 
         if (! $period->isApplicableToClass($schoolClass)) {
             $expected = $schoolClass->expectedPeriodType() === 'SEMESTRE' ? 'un Semestre (Collège / Lycée)' : 'un Trimestre (Maternelle / Primaire)';
@@ -187,7 +200,14 @@ class ReportCardController extends Controller
         ]);
 
         $schoolClass = SchoolClass::with('level.cycle')->findOrFail($validated['class_id']);
-        $period = Period::findOrFail($validated['period_id']);
+        $period = Period::with('academicYear')->findOrFail($validated['period_id']);
+
+        if ($period->is_closed || $period->academicYear?->is_closed) {
+            return redirect()->route('report-cards.index', [
+                'class_id' => $validated['class_id'],
+                'period_id' => $validated['period_id'],
+            ])->with('error', "La période {$period->name} est clôturée : les bulletins officiels sont figés et ne peuvent pas être recalculés.");
+        }
 
         if (! $period->isApplicableToClass($schoolClass)) {
             $expected = $schoolClass->expectedPeriodType() === 'SEMESTRE' ? 'un Semestre (Collège / Lycée)' : 'un Trimestre (Maternelle / Primaire)';
@@ -204,6 +224,119 @@ class ReportCardController extends Controller
             'class_id' => $validated['class_id'],
             'period_id' => $validated['period_id'],
         ])->with('status', "{$count} bulletin(s) publiés avec succès.");
+    }
+
+    /**
+     * Unpublish report cards for a class and period (revert to draft).
+     */
+    public function unpublish(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'class_id' => 'required|exists:classes,id',
+            'period_id' => 'required|exists:periods,id',
+        ]);
+
+        $period = Period::with('academicYear')->findOrFail($validated['period_id']);
+
+        if ($period->is_closed || $period->academicYear?->is_closed) {
+            return redirect()->route('report-cards.index', [
+                'class_id' => $validated['class_id'],
+                'period_id' => $validated['period_id'],
+            ])->with('error', "La période {$period->name} est clôturée : impossible de dépublier les bulletins.");
+        }
+
+        $count = ReportCard::where('class_id', $validated['class_id'])
+            ->where('period_id', $validated['period_id'])
+            ->where('is_published', true)
+            ->update(['is_published' => false]);
+
+        return redirect()->route('report-cards.index', [
+            'class_id' => $validated['class_id'],
+            'period_id' => $validated['period_id'],
+        ])->with('status', "{$count} bulletin(s) repassé(s) en brouillon.");
+    }
+
+    /**
+     * Update the principal/council appreciation on a single report card.
+     */
+    public function updateAppreciation(Request $request, ReportCard $reportCard): RedirectResponse
+    {
+        $reportCard->loadMissing('period.academicYear');
+
+        if ($reportCard->period?->is_closed || $reportCard->period?->academicYear?->is_closed) {
+            return back()->with('error', 'Cette période est clôturée : impossible de modifier l\'appréciation.');
+        }
+
+        $validated = $request->validate([
+            'appreciation' => 'required|string|max:500',
+        ]);
+
+        $reportCard->update([
+            'appreciation' => trim($validated['appreciation']),
+        ]);
+
+        return redirect()->route('report-cards.show', $reportCard)
+            ->with('status', 'Appréciation du bulletin mise à jour avec succès.');
+    }
+
+    /**
+     * Download a combined PDF containing all report cards of a class for a period.
+     */
+    public function classPdf(Request $request): Response|RedirectResponse
+    {
+        $validated = $request->validate([
+            'class_id' => 'required|exists:classes,id',
+            'period_id' => 'required|exists:periods,id',
+        ]);
+
+        $schoolClass = SchoolClass::with('level.cycle')->findOrFail($validated['class_id']);
+        $period = Period::with('academicYear')->findOrFail($validated['period_id']);
+
+        $reportCards = ReportCard::with([
+            'student.enrollments.schoolClass',
+            'period.academicYear',
+            'schoolClass.level.cycle',
+        ])
+            ->where('class_id', $schoolClass->id)
+            ->where('period_id', $period->id)
+            ->orderBy('rank')
+            ->get();
+
+        if ($reportCards->isEmpty()) {
+            return redirect()->route('report-cards.index', [
+                'class_id' => $schoolClass->id,
+                'period_id' => $period->id,
+            ])->with('error', 'Aucun bulletin généré pour cette classe sur cette période.');
+        }
+
+        $items = $reportCards->map(function (ReportCard $rc): array {
+            $payload = $rc->details;
+            if (! $payload || empty($payload['details'])) {
+                $payload = $this->reportCardService->calculateGeneralAverage($rc->student, $rc->period, $rc->class_id);
+            }
+
+            return [
+                'reportCard' => $rc,
+                'subjectDetails' => $payload['details'] ?? [],
+                'totals' => $payload['totals'] ?? [],
+                'classStats' => $payload['class_stats'] ?? [
+                    'class_average' => $rc->class_average,
+                    'max_average' => $rc->max_average,
+                    'min_average' => $rc->min_average,
+                    'total_students' => $rc->total_students,
+                ],
+                'annualProgression' => $payload['annual_progression'] ?? [],
+                'attendance' => $payload['attendance'] ?? [],
+                'discipline' => $payload['discipline'] ?? [],
+            ];
+        })->values();
+
+        $pdf = Pdf::loadView('report_cards.class_pdf', compact('items', 'schoolClass', 'period'))
+            ->setPaper('a4', 'portrait');
+
+        $filename = 'bulletins-'.str($schoolClass->name.'-'.$period->name)->slug().'.pdf';
+
+        return $pdf->download($filename);
     }
 
     /**

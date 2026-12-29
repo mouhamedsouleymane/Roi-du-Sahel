@@ -70,16 +70,18 @@ class GradeSeeder extends Seeder
                     $variation = $variationSeed / 10.0;
 
                     $finalScore = $baseScore + $variation;
-                    // Borner entre 5.00 et 20.00
-                    $finalScore = max(5.0, min(20.0, $finalScore));
+                    // Borner sur /20 puis adapter au barème réel de l'évaluation (/10 au Primaire, /20 au Secondaire)
+                    $normalized20 = max(5.0, min(20.0, $finalScore));
+                    $evalMaxScore = (float) ($evaluation->max_score > 0 ? $evaluation->max_score : 20.0);
+                    $scaledScore = $normalized20 * ($evalMaxScore / 20.0);
                     // Arrondir au quart de point (0.25)
-                    $score = round($finalScore * 4) / 4;
+                    $score = round($scaledScore * 4) / 4;
 
                     $comment = match (true) {
-                        $score >= 17 => 'Excellent travail',
-                        $score >= 14 => 'Très bon travail',
-                        $score >= 12 => 'Bon travail',
-                        $score >= 10 => 'Travail satisfaisant',
+                        $normalized20 >= 17 => 'Excellent travail',
+                        $normalized20 >= 14 => 'Très bon travail',
+                        $normalized20 >= 12 => 'Bon travail',
+                        $normalized20 >= 10 => 'Travail satisfaisant',
                         default => 'Doit persévérer et fournir plus d\'efforts',
                     };
                 }
